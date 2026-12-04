@@ -1,0 +1,94 @@
+# 1se – vteřina videa každý den
+
+Každý den jedna vteřina videa pro každé dítě (projekt) a z nich kdykoli sestřih – za měsíc, za rok nebo za celou dobu.
+Funguje v prohlížeči na telefonu i počítači (dá se nainstalovat jako aplikace), vzhled stejný jako Hubnutí, Todo
+a Jídelníček.
+
+Bude na **https://app.makuderovi.cz/1se/**. Tabulky v databázi mají předponu **`onese_`**.
+
+| Složka | Co v ní je |
+|---|---|
+| `web/` | **celý obsah se nahrává na hosting** (kromě `data/`): appka (HTML, JS, CSS, service worker) + `server/` (PHP API, `schema.sql`) |
+| `web/ext/` | knihovna [Mediabunny](https://mediabunny.dev) 1.66.5 (MPL-2.0) na práci s videem v prohlížeči + doplněk na AAC zvuk |
+| `web/data/` | jen lokálně: videa a náhledy vteřin (není v gitu; na hostingu má appka vlastní `data/`, z webu nepřístupnou) |
+| `tools/` | lokální vývoj, testy, ukázková videa (`fixtures/`), konfigurace a nahrání na WEDOS |
+| `tools/browser/` | prohlížečové testy (Playwright) |
+| `docker-compose.yml`, `docker/`, `db/` | lokální vývoj (PHP + MySQL jako na WEDOS) |
+
+## Jak appka funguje
+
+- **Přihlášení** jen heslem (skryté jméno `leni` pro správce hesel v prohlížeči).
+- **Projekty** – jeden pro každé dítě: jméno, barva, formát sestřihu (na šířku / na výšku / čtverec), volitelně
+  datum narození (pak umí sestřih ukázat věk: „2 roky a 3 měsíce“). Na přehledu je u každého poslední vteřina, kolik
+  jich je, kolik dní v řadě a jestli už je dnešní.
+- **Přidání vteřiny** (*Dnešní vteřina*, *Přidat vteřinu*, nebo klepnutí na prázdný den v kalendáři): výběr videa
+  z telefonu (nebo natočení, nebo fotka). V editoru je náhled, pás snímků s rámečkem vybrané vteřiny (táhnout prstem,
+  posuvník, jemně po 0,1 s), délka 1 / 2 / 3 s, den a poznámka. Den se vezme z videa (kdy bylo natočené), při klepnutí
+  na den v kalendáři ten den. Vybrat jde i víc videí najednou – editor je projde jedno po druhém.
+- **Stříhání běží v telefonu** (WebCodecs, knihovna Mediabunny): vybraný úsek se převede na MP4 (H.264 + AAC, delší
+  strana max 1920 px, 30 snímků/s, otočení telefonu „zapečené“ do obrazu) a na server jde jen ta vteřina (obvykle
+  0,2–2 MB) s náhledem. Celé původní video se nikam nenahrává.
+- **Kalendář** měsíce s náhledy, víc vteřin v jeden den (číslo v rohu), přechod mezi měsíci a výběr měsíce/roku.
+  Klepnutí na vteřinu: přehrání, poznámka, věk, předchozí/další, *Upravit* (den, poznámka), *Nahradit* jiným videem,
+  přidat další vteřinu k tomu dni, přesunout k jinému projektu, stáhnout, smazat (s *Vrátit*).
+  *Přehrát měsíc* pustí vteřiny měsíce jednu za druhou (bez skládání).
+- **Sestřih**: období (tento měsíc, minulý měsíc, letos, loni, celé, vlastní od–do), formát, kvalita (Full HD / 720p),
+  datum, věk a jméno ve videu, se zvukem nebo bez, případně jen jedna vteřina na den. Video se skládá přímo v telefonu
+  (rok vteřin trvá pár minut; obrazovka zůstane zapnutá), pak **Sdílet** (WhatsApp…) nebo **Stáhnout**.
+  Vteřiny jiného poměru stran (na výšku v sestřihu na šířku) jsou celé na rozmazaném pozadí; zvuk se na střizích
+  krátce roztmívá, ať necvaká. Stažené vteřiny si telefon pamatuje, takže další sestřih je stahuje znovu jen nové.
+- **Připomínka** (Web Push, *Nastavení*): v nastavenou hodinu (výchozí 20:00) přijde upozornění, když některému dítěti
+  chybí dnešní vteřina. Zapíná se na každém zařízení zvlášť.
+- **Koš**: smazané vteřiny a projekty jdou 30 dní obnovit, pak se smažou i se soubory.
+- **Místo**: v *Nastavení* je vidět, kolik vteřin a MB je na serveru a kolik vteřin si pamatuje zařízení.
+
+Prohlížeč: aktuální Chrome (Android i počítač), Edge; Safari 16.4+. Kde prohlížeč neumí AAC, použije se doplněk
+(WebAssembly), kde neumí H.264, VP9/AV1.
+
+## Lokální vývoj (Docker)
+
+```bash
+tools/dev.sh up      # appka http://localhost:8800 (heslo "test"), testovací instance :8801, plánovač
+tools/dev.sh test    # testy API (73) a prohlížečové (počítač i telefon, opravdu stříhá a skládá video)
+tools/dev.sh reset   # smazat lokální databázi a videa
+tools/dev.sh down
+```
+- Lokální konfigurace je `web/server/env.json` (heslo „test“, token plánovače `dev-cron`). Porty 8800/8801/3312 se
+  nepotkají s ostatními appkami.
+- Prohlížečové testy potřebují `npm --prefix tools/browser install` (udělá `dev.sh test` sám) a knihovny pro Chromium
+  (ve WSL rozbalené, viz `dev.sh`). Výsledná videa kontroluje `ffprobe`. Snímky obrazovky jsou v `tools/browser/shots/`.
+- Ukázková videa v `tools/fixtures/` (vytvořená ffmpeg): na šířku (VP9), na výšku (25 snímků/s), bez zvuku, video
+  z „telefonu“ s otočením a časem natočení (H.264 + AAC) a fotka.
+- Kontejner `onese_cron` každou minutu volá plánovač připomínek.
+
+### Jak to je uvnitř
+
+- `web/media.js` – všechno kolem videa: rozbor souboru (délka, rozměr, kdy natočeno), pás snímků, vystřižení vteřiny
+  (`makeClip`), fotka → statické video, stahování vteřin s mezipamětí (Cache API) a sestřih (`compile`: snímky přes
+  canvas s popiskem, zvuk přes OfflineAudioContext přesně na délku vteřiny, výstup do souboru v úložišti prohlížeče).
+- `web/add.js` editor nové vteřiny, `web/project.js` kalendář a detail, `web/compile.js` sestřih, `web/home.js`
+  přehled, `web/settings.js` nastavení a koš, `web/push.js` připomínky.
+- `web/server/lib/clips.php` – projekty, vteřiny, soubory (vydávání s `Range`, aby šlo přetáčet), koš;
+  `push.php` – Web Push bez knihoven (VAPID + aes128gcm přes OpenSSL) a připomínka.
+- Soubory: `data/clips/<rok>/<náhodné>.mp4`, `data/thumbs/<rok>/<náhodné>.jpg`. Pod stejným id se video nikdy nemění
+  (nahrazení = nová vteřina), proto se smí dlouho cachovat.
+
+## Nasazení na WEDOS
+
+1. **Tabulky**: `web/server/schema.sql` naimportovat v phpMyAdminu do `d307882_master` (jen `CREATE TABLE IF NOT
+   EXISTS`, ověřeno i v MariaDB 10.6).
+2. **Konfigurace**: `python3 tools/make_env.py --auto` → `tools/out/env.prod.json` (databáze a heslo převezme z Todo,
+   tajný klíč a token plánovače vygeneruje).
+3. **Nahrání**: `tools/deploy.json` (převzít z jiné appky, `remote_dir` = `/www/subdom/app/1se`), pak
+   `python3 tools/deploy.py`. Složka `data/` se nenahrává ani nepřepisuje.
+4. **Plánovač připomínek**: cron na WEDOS 1× za hodinu (víc není potřeba – připomínka je jednou denně):
+   `https://app.makuderovi.cz/1se/server/index.php?r=/api/cron&token=<cron_token>` (token je v `env.prod.json`).
+5. Na telefonu otevřít adresu, přihlásit se, *Přidat na plochu* a v *Nastavení* zapnout připomínky.
+
+Každá další hotová změna: testy → commit a push → `tools/deploy.py` → ověřit na produkci (bez ptaní, kromě změn databáze).
+
+## Převod z 1SE
+
+Záloha z aplikace 1 Second Everyday (1SE Cloud) se stahuje přes **me.1se.co/account → Account → Request your personal
+data → Request Download** (přijde zip). Převod zatím čeká na zálohu – skript `tools/import_1se.py` přibude, až bude
+jasné, co v zipu je.

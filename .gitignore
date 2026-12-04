@@ -1,0 +1,15 @@
+# tajné a lokální
+web/server/env.json
+tools/deploy.json
+tools/out/
+# videa a náhledy (lokální data, na hostingu ve složce data/)
+web/data/
+# záloha z 1SE (osobní videa) – do gitu nepatří
+import/
+# python, node
+__pycache__/
+.venv/
+node_modules
+tools/browser/shots/
+# osobní nastavení Claude Code
+.claude/settings.local.json

@@ -1,0 +1,9 @@
+{
+  "name": "1se-browser-tests",
+  "private": true,
+  "description": "Prohlížečové testy appky 1se (Playwright, Chromium). Spouští tools/dev.sh test.",
+  "type": "module",
+  "dependencies": {
+    "playwright": "1.64.1"
+  }
+}

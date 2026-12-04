@@ -1,0 +1,55 @@
+# Lokální vývoj:  tools/dev.sh up  →  appka http://localhost:8800 (heslo "test")
+#                                     testy  http://localhost:8801 (samostatná databáze a složka s videi)
+# Porty se nepotkají s hubnutím (8790/8791/3307), todo (8792/8793/3308), poznámkami (8794/8795/3309),
+# workouts (8796/8797/3310) ani jídelníčkem (8798/8799/3311).
+name: onese
+services:
+  db:
+    image: mysql:8.0
+    container_name: onese_db
+    environment:
+      MYSQL_DATABASE: onese
+      MYSQL_USER: onese
+      MYSQL_PASSWORD: onese
+      MYSQL_ROOT_PASSWORD: onese-root
+    ports:
+      - "3312:3306"
+    volumes:
+      - onese_db:/var/lib/mysql
+      - ./db/init-dev.sql:/docker-entrypoint-initdb.d/01-init-dev.sql:ro
+
+  web:
+    image: onese-php
+    build: ./docker
+    container_name: onese_web
+    ports:
+      - "8800:80"
+    volumes:
+      - ./web:/var/www/html
+    depends_on:
+      - db
+
+  web-test:
+    image: onese-php
+    container_name: onese_web_test
+    environment:
+      ONESE_DB_NAME: onese_test
+      ONESE_DATA_DIR: /tmp/onese-test-data   # videa testů mimo lokální data
+    ports:
+      - "8801:80"
+    volumes:
+      - ./web:/var/www/html
+    depends_on:
+      - db
+
+  # Plánovač připomínek: každou minutu zavolá API, které pošle připomínku „dnes ještě chybí vteřina“.
+  # Na hostingu totéž dělá cron na WEDOS (1× za hodinu stačí, viz README).
+  cron:
+    image: onese-php
+    container_name: onese_cron
+    command: ["sh", "-c", "while true; do curl -s -o /dev/null 'http://web/server/index.php?r=/api/cron&token=dev-cron'; sleep 60; done"]
+    depends_on:
+      - web
+
+volumes:
+  onese_db:
