@@ -20,7 +20,7 @@ export function birthdayYears(birth, td, firstDay) {
   let y = Number(td.slice(0, 4));
   if (bday(y) > td) y--;
   const out = [];
-  for (; y >= by && out.length < 4; y--) {
+  for (; y >= by; y--) {  // všechny roky od narození (Martínek má z 1SE vteřiny od narození, 5 let)
     const from = bday(y), to = bday(y + 1);
     if (firstDay && to < firstDay) break;
     out.push([`bday${y}`, y === by ? 'Narození → 1. narozeniny' : `Narozeniny ${y} → ${y + 1}`, () => [from, to]]);

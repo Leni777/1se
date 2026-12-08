@@ -261,6 +261,16 @@ await step('popisek v sestřihu = den z kalendáře, ne den natočení', async (
   expect(label[0] === `${d}. ${mo}. ${y}` && label[1] === 'Anička', JSON.stringify(label));
 });
 
+await step('narozeniny → narozeniny: všechny roky od narození', async () => {
+  const years = await p.evaluate(async () => {
+    const { birthdayYears } = await import('./compile.js');
+    return birthdayYears('2021-12-11', '2026-12-08', '2021-12-11').map(([k, label, range]) => [k, label, ...range()]);
+  });
+  expect(years.length === 5, JSON.stringify(years));
+  expect(JSON.stringify(years[0]) === JSON.stringify(['bday2025', 'Narozeniny 2025 → 2026', '2025-12-11', '2026-12-11']), JSON.stringify(years[0]));
+  expect(JSON.stringify(years[4]) === JSON.stringify(['bday2021', 'Narození → 1. narozeniny', '2021-12-11', '2022-12-11']), JSON.stringify(years[4]));
+});
+
 await step('sestřih na výšku 720p bez zvuku, jen tento měsíc', async () => {
   await p.click('text=Udělat jiný');
   await p.click('button[data-preset=month]');

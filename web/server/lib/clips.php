@@ -38,6 +38,7 @@ function project_out(array $p): array
         'orientation' => $p['orientation'],
         'birth_date' => $p['birth_date'],
         'sort_order' => (int) $p['sort_order'],
+        'source_id' => $p['source_id'],
     ];
 }
 
@@ -188,6 +189,7 @@ function clip_out(array $c): array
         'note' => $c['note'],
         'thumb' => $c['thumb'] !== null,
         'source' => $c['source'],
+        'source_id' => $c['source_id'],
         'taken_at' => utc_iso($c['taken_at']),
         'deleted_at' => utc_iso($c['deleted_at'] ?? null),
     ];

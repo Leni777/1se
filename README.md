@@ -68,6 +68,9 @@ tools/dev.sh down
 - Ukázková videa v `tools/fixtures/` (vytvořená ffmpeg): na šířku (VP9), na výšku (25 snímků/s), bez zvuku, video
   z „telefonu“ s otočením a časem natočení (H.264 + AAC) a fotka.
 - Kontejner `onese_cron` každou minutu volá plánovač připomínek.
+- Zkouška sestřihu na skutečných vteřinách (jak dlouho trvá, co vyleze):
+  `node tools/browser/real_compile.mjs http://localhost:8800 "Martínek" bday2025` – 8. 12. 2026: rok Martínka
+  (361 vteřin) Full HD na výšku za 2,7 min v Chromiu na počítači, 6:03, 289 MB.
 
 ### Jak to je uvnitř
 
@@ -98,5 +101,21 @@ Každá další hotová změna: testy → commit a push → `tools/deploy.py` �
 ## Převod z 1SE
 
 Záloha z aplikace 1 Second Everyday (1SE Cloud) se stahuje přes **me.1se.co/account → Account → Request your personal
-data → Request Download** (přijde zip). Převod zatím čeká na zálohu – skript `tools/import_1se.py` přibude, až bude
-jasné, co v zipu je.
+data → Request Download** (přijde e-mail s odkazem na zip, u nás 21 GB).
+
+Co v zipu je (záloha z Androidu, 7. 12. 2026): `backups.json` (seznam záloh a údaje o vteřinách),
+`files/snapshots/manifest-*.json` (stav při každé záloze: projekty a jejich vteřiny se dnem),
+`files/snippets/<klíč>/video.mov` (už vystřižená vteřina, ~1 s, H.264 nebo HEVC, často s otočením telefonu) a náhledy,
+`files/source-assets/` (celá původní videa, 16 GB – nepotřebujeme). Martínek 1822 vteřin od 11. 12. 2021,
+Tomášek 1228 vteřin od 28. 7. 2023, každý den nejvýš jedna.
+
+```bash
+python3 -I tools/import_1se.py ~/Downloads/personal-data-….zip --url http://localhost:8800 \
+  --birth "Martínek=2021-12-11" --birth "Tomášek=2023-07-28"
+```
+
+Skript vezme poslední dokončenou zálohu (= co je teď v 1SE), projekty založí podle 1SE (`source_id = 1se:<id>`),
+každou vteřinu převede ffmpeg na stejný formát, jaký dělá appka (MP4 H.264 + AAC, 30 snímků/s, otočení „zapečené“,
+delší strana max 1920 px, bez metadat), udělá náhled a nahraje ji přes API ke dni z 1SE (`source = 1se`,
+`source_id` = klíč 1SE). Spustit znovu jde kdykoli – co už v appce je, přeskočí. Nakonec porovná, že v appce je každá
+vteřina ze zálohy právě jednou a ke správnému dni. Na produkci se nepřevádí znovu – přenesou se lokální data.

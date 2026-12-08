@@ -112,7 +112,8 @@ check("projekt se špatným formátem 400", A.call("POST", "/api/projects", {"na
 check("projekt se špatnou barvou 400", A.call("POST", "/api/projects", {"name": "X", "color": "red"})[0] == 400)
 an = A.ok("POST", "/api/projects", {"name": " Anička ", "color": "#C2185B", "birth_date": "2023-05-10"})["project"]
 check("projekt Anička", an["name"] == "Anička" and an["color"] == "#c2185b" and an["orientation"] == "landscape" and an["birth_date"] == "2023-05-10", an)
-ba = A.ok("POST", "/api/projects", {"name": "Bára", "orientation": "portrait"})["project"]
+ba = A.ok("POST", "/api/projects", {"name": "Bára", "orientation": "portrait", "source_id": "1se:42"})["project"]
+check("projekt z 1SE si pamatuje původ", ba["source_id"] == "1se:42", ba)
 check("projekt Bára na výšku", ba["orientation"] == "portrait" and ba["sort_order"] > an["sort_order"], ba)
 ba = A.ok("PUT", f"/api/projects/{ba['id']}", {"color": "#7b4fd6", "birth_date": None})["project"]
 check("úprava projektu", ba["color"] == "#7b4fd6" and ba["name"] == "Bára", ba)
@@ -209,7 +210,7 @@ check("natrvalo smazaná: ani v koši", c3["id"] not in [c["id"] for c in A.ok("
 
 # import z 1SE se nezdvojí
 st, r = clip(A, P, day(-30), source="1se", source_id="1se-abc")
-check("import 1SE", st == 200 and r["clip"]["source"] == "1se" and not r.get("duplicate"), r)
+check("import 1SE", st == 200 and r["clip"]["source"] == "1se" and r["clip"]["source_id"] == "1se-abc" and not r.get("duplicate"), r)
 st, r2 = clip(A, P, day(-30), source="1se", source_id="1se-abc")
 check("import 1SE podruhé = stejná vteřina", st == 200 and r2.get("duplicate") and r2["clip"]["id"] == r["clip"]["id"], r2)
 
