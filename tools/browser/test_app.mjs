@@ -87,46 +87,56 @@ await step('založení projektu (jméno, narození, barva)', async () => {
   await p.screenshot({ path: SHOTS + 'pc-kalendar-prazdny.png' });
 });
 
-await step('vteřina z videa natočeného na výšku: datum z videa, otočení, uložení k jinému měsíci', async () => {
+await step('vteřina z videa natočeného na výšku: den = dnes (ne den natočení), otočení', async () => {
   await pickFiles(p, 'text=Přidat vteřinu', 'phone-rotated.mp4');
   await p.waitForSelector('dialog[open] .editor form', { timeout: 20000 });
-  expect(await p.inputValue('input[name=day]') === '2026-11-28', 'den z videa: ' + await p.inputValue('input[name=day]'));
-  expect((await p.textContent('.editor .hint')).includes('Natočeno 28. 11. 2026'), await p.textContent('.editor .hint'));
+  await p.waitForSelector('.daychips .chip[aria-pressed=true]');
+  expect(await p.inputValue('input[name=day]') === TODAY, 'den má být dnešek: ' + await p.inputValue('input[name=day]'));
+  expect((await p.textContent('.editor .hint')).includes('Video je natočené 28. 11. 2026'), await p.textContent('.editor .hint'));
+  expect((await p.textContent('.daychips .chip[aria-pressed=true]')).startsWith('Dnes'), 'vybraný Dnes');
   await p.waitForFunction(() => document.querySelectorAll('.strip .frame').length >= 5, null, { timeout: 15000 });
   await p.screenshot({ path: SHOTS + 'pc-editor.png' });
   await p.click('text=Uložit vteřinu');
   await sheetClosed(p);
-  expect(await toastHas(p, 'ke dni 28. 11. 2026'), 'oznámení s dnem');
-  await p.waitForFunction(() => location.hash.endsWith('/2026-11'));
-  await p.waitForSelector('.day[data-day="2026-11-28"].has img');
+  expect(await toastHas(p, 'Vteřina uložena'), 'oznámení');
+  await p.waitForSelector(`.day[data-day="${TODAY}"].has img`);
   const { clips } = await apiCall(p, 'GET', `/api/clips?project=${PID}`);
-  expect(clips.length === 1 && clips[0].width === 360 && clips[0].height === 640 && Math.abs(clips[0].duration - 1) < 0.05 && clips[0].thumb, JSON.stringify(clips));
+  expect(clips.length === 1 && clips[0].day === TODAY && clips[0].width === 360 && clips[0].height === 640 && Math.abs(clips[0].duration - 1) < 0.05 && clips[0].thumb, JSON.stringify(clips));
 });
 
-await step('víc videí najednou (i fotka a video bez zvuku), délka 2 s a poznámka', async () => {
+await step('dnes už vteřina je → další video k poslednímu dni bez vteřiny (víc videí najednou, fotka, 2 s, poznámka)', async () => {
   await gotoView(p, `#/p/${PID}`);
   await pickFiles(p, 'text=Přidat vteřinu', ['landscape.webm', 'silent.webm', 'photo.jpg']);
-  const days = [addDays(TODAY, -2), addDays(TODAY, -1), TODAY];
+  const y1 = addDays(TODAY, -1), y2 = addDays(TODAY, -2);
   for (let i = 0; i < 3; i++) {
     await p.waitForSelector(`dialog[open] h2:has-text("(${i + 1} z 3)")`, { timeout: 30000 });
-    await p.waitForSelector('dialog[open] .editor form', { timeout: 20000 });
-    await p.fill('input[name=day]', days[i]);
+    await p.waitForSelector('dialog[open] .daychips .chip[aria-pressed=true]', { timeout: 20000 });
+    const d = await p.inputValue('input[name=day]');
     if (i === 0) {
+      expect(d === y1, 'první k včerejšku: ' + d);
+      expect((await p.textContent('.editor .hint')).includes('Dnes už Anička vteřinu má'), await p.textContent('.editor .hint'));
+      expect((await p.textContent('.daychips')).includes('už má'), 'u Dnes „už má“');
       await p.click('dialog .seg button:has-text("2 s")');
       await p.fill('input[name=note]', 'Na hřišti');
       await p.fill('.strip-range', '0.5');
       expect((await p.textContent('.timeline-label')).startsWith('0:00,5 – 0:02,5'), await p.textContent('.timeline-label'));
     }
-    if (i === 2) expect((await p.textContent('dialog .editor')).includes('Fotka'), 'fotka');
+    if (i === 1) expect(d === y2, 'druhé k předevčírem (včerejšek už má z této dávky): ' + d);
+    if (i === 2) {
+      expect((await p.textContent('dialog .editor')).includes('Fotka'), 'fotka');
+      await p.click(`.daychips .chip[data-day="${TODAY}"]`);
+      expect(await p.inputValue('input[name=day]') === TODAY, 'rychlá volba Dnes');
+    }
     await p.click('dialog button[type=submit]');
   }
   await sheetClosed(p);
   expect(await toastHas(p, 'Uloženo 3 vteřiny'), 'oznámení');
-  const { clips } = await apiCall(p, 'GET', `/api/clips?project=${PID}&from=${days[0]}`);
-  expect(clips.length === 3, JSON.stringify(clips));
-  expect(Math.abs(clips[0].duration - 2) < 0.05 && clips[0].note === 'Na hřišti' && clips[0].width === 640, JSON.stringify(clips[0]));
-  expect(clips[1].width === 480 && clips[2].width === 800 && clips[2].height === 600 && Math.abs(clips[2].duration - 1) < 0.05, JSON.stringify(clips.slice(1)));
-  if (days[0].slice(0, 7) === TODAY.slice(0, 7)) await p.waitForSelector(`.day[data-day="${days[0]}"].has`);
+  const { clips } = await apiCall(p, 'GET', `/api/clips?project=${PID}&from=${y2}`);
+  expect(clips.length === 4 && clips.map((c) => c.day).join() === [y2, y1, TODAY, TODAY].join(), JSON.stringify(clips.map((c) => c.day)));
+  expect(clips[0].width === 480 && Math.abs(clips[0].duration - 1) < 0.05, JSON.stringify(clips[0]));
+  expect(Math.abs(clips[1].duration - 2) < 0.05 && clips[1].note === 'Na hřišti' && clips[1].width === 640, JSON.stringify(clips[1]));
+  expect(clips[3].width === 800 && clips[3].height === 600 && Math.abs(clips[3].duration - 1) < 0.05, JSON.stringify(clips[3]));
+  if (y2.slice(0, 7) === TODAY.slice(0, 7)) await p.waitForSelector(`.day[data-day="${y2}"].has`);
   await p.screenshot({ path: SHOTS + 'pc-kalendar.png' });
 });
 
@@ -139,7 +149,7 @@ await step('přehled: souhrn projektu, dnešní vteřina, řada dní', async () 
 });
 
 await step('detail vteřiny: video, poznámka, věk, úprava a smazání s vrácením', async () => {
-  const day = addDays(TODAY, -2);
+  const day = addDays(TODAY, -1);
   await gotoView(p, `#/p/${PID}/${day.slice(0, 7)}`);
   await p.click(`.day[data-day="${day}"]`);
   await p.waitForSelector('dialog[open] video.clipvideo');
@@ -149,8 +159,9 @@ await step('detail vteřiny: video, poznámka, věk, úprava a smazání s vrác
   await p.click('dialog button:has-text("Upravit")');
   await p.fill('dialog input[name=note]', 'Na hřišti s Bárou');
   await p.click('dialog button[type=submit]');
+  const oldCell = await p.$(`.day[data-day="${day}"]`);
   expect(await toastHas(p, 'Uloženo'), 'uloženo');
-  await settle(p);
+  await p.waitForFunction((el) => !el.isConnected, oldCell);  // kalendář se překreslil s novou poznámkou
   await p.click(`.day[data-day="${day}"]`);
   await p.waitForSelector('dialog[open] .clipnote:has-text("s Bárou")');
   await p.click('dialog button:has-text("Smazat")');
@@ -165,7 +176,7 @@ await step('prázdný den v kalendáři → výběr videa k tomu dni', async () 
   await pickFiles(p, '.day[data-day="2026-11-10"]', 'portrait.mp4');
   await p.waitForSelector('dialog[open] .editor form', { timeout: 20000 });
   expect(await p.inputValue('input[name=day]') === '2026-11-10', 'den z kalendáře');
-  expect((await p.textContent('.editor .hint')).includes('ukládám ke dni z kalendáře'), await p.textContent('.editor .hint'));
+  expect(await p.locator('.daychips').count() === 0, 'u dne z kalendáře bez rychlé volby');
   await p.click('text=Uložit vteřinu');
   await sheetClosed(p);
   await p.waitForSelector('.day[data-day="2026-11-10"].has img');
@@ -208,6 +219,17 @@ await step('výběr měsíce', async () => {
 let compiled = null;
 await step('sestřih celého projektu: Full HD, datum, věk, zvuk (H.264 + AAC)', async () => {
   await gotoView(p, `#/sestrih/${PID}`);
+  await p.click('button[data-preset=all]');
+  await p.waitForFunction(() => /5 vteřin/.test(document.querySelector('.summary').textContent));
+  expect((await p.textContent('.seg button[aria-pressed=true]')) === 'Automaticky', 'formát automaticky');
+  expect((await p.textContent('.hint')).includes('na šířku'), 'většina na šířku: ' + await p.textContent('.hint'));
+  // od jedněch narozenin do druhých (Anička 10. 5.)
+  const y = Number(TODAY.slice(0, 4)) - (TODAY.slice(5) < '05-10' ? 1 : 0);
+  await p.click(`button[data-preset=bday${y}]`);
+  expect(await p.inputValue('input[aria-label=Od]') === `${y}-05-10` && await p.inputValue('input[aria-label=Do]') === `${y + 1}-05-10`, 'narozeniny → narozeniny');
+  expect((await p.textContent(`button[data-preset=bday${y}]`)) === `Narozeniny ${y} → ${y + 1}`, await p.textContent(`button[data-preset=bday${y}]`));
+  expect(await p.locator(`button[data-preset=bday${y - 1}]`).count() === 0, 'starší rok bez vteřin se nenabízí');
+  await p.waitForFunction(() => /5 vteřin/.test(document.querySelector('.summary').textContent));
   await p.click('button[data-preset=all]');
   await p.waitForFunction(() => /5 vteřin/.test(document.querySelector('.summary').textContent));
   await p.screenshot({ path: SHOTS + 'pc-sestrih.png' });
@@ -261,12 +283,12 @@ await step('druhý projekt a přesun vteřiny', async () => {
   await gotoView(p, '#/');
   await p.click('text=Nový projekt');
   await p.fill('input[name=name]', 'Bára');
-  await p.selectOption('select[name=orientation]', 'portrait');
+  expect(await p.locator('select[name=orientation]').count() === 0, 'formát se u projektu nenastavuje');
   await p.click('dialog button[type=submit]');
   await p.waitForSelector('.cal');
   const b = await apiCall(p, 'GET', '/api/bootstrap');
   const ba = b.projects.find((x) => x.name === 'Bára');
-  expect(ba && ba.orientation === 'portrait', JSON.stringify(b.projects));
+  expect(ba && ba.color !== b.projects[0].color, 'jiná barva: ' + JSON.stringify(b.projects));
   await gotoView(p, `#/p/${PID}`);
   await p.click(`.day[data-day="${TODAY}"]`);
   await p.click('dialog button[aria-label=Možnosti]');

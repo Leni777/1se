@@ -1,10 +1,38 @@
-// Přidání vteřiny: výběr videa (nebo fotky) z telefonu, posuvníkem vybrat, kterou vteřinu vzít, datum a poznámka.
+// Přidání vteřiny: výběr videa (nebo fotky) z telefonu, posuvníkem vybrat, kterou vteřinu vzít, den a poznámka.
+// Den = kdy se vteřina přidává (ne kdy bylo video natočené): dnes, a když už dnes vteřina je (natočila dvě, protože
+// den předtím zapomněla), nabídne se poslední den, kterému vteřina chybí – každé video ke svému dni.
 // Vteřina se vystřihne v prohlížeči (media.js) a na server jde jen ona (1–3 MB) s náhledem.
-import { LS, apiUpload, apiUrl, closeSheet, errorToast, fmtDate, h, icon, localToday, openSheet, plural, sheetHead, state, today, toast } from './lib.js';
+import { LS, addDays, api, apiUpload, apiUrl, closeSheet, errorToast, fmtDate, h, icon, localToday, openSheet, plural, relDay, sheetHead, state, today, toast } from './lib.js';
 import { refreshView } from './ui.js';
 
 const LENGTHS = [1, 2, 3];
+const LOOKBACK = 60;  // jak daleko dozadu hledat den bez vteřiny
 const media = () => import('./media.js');
+
+/** Které dny už mají vteřinu (posledních 60 dnů, po projektech); i vteřiny uložené právě teď v této dávce. */
+function dayBook() {
+  const cache = new Map();
+  return {
+    load(pid) {
+      if (!cache.has(pid)) {
+        cache.set(pid, api(`/api/clips?project=${pid}&from=${addDays(today(), -LOOKBACK)}&to=${today()}`)
+          .then((r) => new Set(r.clips.map((c) => c.day))).catch(() => new Set()));
+      }
+      return cache.get(pid);
+    },
+    async add(pid, day) { (await this.load(pid)).add(day); },
+  };
+}
+
+/** Výchozí den: dnes, a když už dnes vteřina je, poslední den bez vteřiny (nejvýš 60 dnů zpět). */
+export function defaultDay(taken, td) {
+  if (!taken.has(td)) return td;
+  for (let i = 1; i <= LOOKBACK; i++) {
+    const d = addDays(td, -i);
+    if (!taken.has(d)) return d;
+  }
+  return td;
+}
 
 /** Datum (místní) z Date. */
 const dayOf = (d) => (d instanceof Date && !Number.isNaN(+d) ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` : null);
@@ -25,7 +53,7 @@ export function addClips({ projectId = null, day = null, replace = null } = {}) 
   picker.onchange = () => {
     const files = [...picker.files].sort((a, b) => (a.lastModified || 0) - (b.lastModified || 0));
     picker.value = '';
-    if (files.length) runQueue(files, { projectId, day, replace });
+    if (files.length) runQueue(files, { projectId, day, replace, book: dayBook() });
   };
   picker.click();
 }
@@ -36,7 +64,10 @@ export async function runQueue(files, opts) {
   for (let i = 0; i < files.length; i++) {
     const r = await editor(files[i], { ...opts, index: i, total: files.length });
     if (r === 'cancel') break;
-    if (r && typeof r === 'object') saved.push(r);
+    if (r && typeof r === 'object') {
+      saved.push(r);
+      await opts.book?.add(r.project_id, r.day);
+    }
   }
   closeSheet();
   if (!saved.length) return;
@@ -53,7 +84,7 @@ export async function runQueue(files, opts) {
 }
 
 /** Editor jednoho souboru. Vrací uloženou vteřinu, nebo 'skip' | 'cancel'. */
-function editor(file, { projectId, day, replace, index, total }) {
+function editor(file, { projectId, day, replace, index, total, book = dayBook() }) {
   return new Promise((resolve) => {
     let done = false;
     let busy = null;  // AbortController během stříhání a nahrávání
@@ -117,7 +148,7 @@ function editor(file, { projectId, day, replace, index, total }) {
       const projChips = !replace && state.projects.length > 1 ? h('div', { class: 'chips wrap', role: 'group', 'aria-label': 'Projekt' },
         state.projects.map((p) => h('button', {
           type: 'button', class: 'chip', 'aria-pressed': String(p.id === pid), style: { '--c': p.color },
-          onclick: (e) => { pid = p.id; for (const b of projChips.children) b.setAttribute('aria-pressed', String(b === e.currentTarget)); },
+          onclick: (e) => { pid = p.id; for (const b of projChips.children) b.setAttribute('aria-pressed', String(b === e.currentTarget)); suggestDay(); },
         }, h('span', { class: 'dot' }), p.name))) : null;
 
       // náhled
@@ -189,11 +220,37 @@ function editor(file, { projectId, day, replace, index, total }) {
         },
       }, `${l} s`)));
 
-      // datum
+      // den: z kalendáře / nahrazované vteřiny, jinak dnes nebo poslední den bez vteřiny
+      const fixedDay = replace?.day || day || null;
+      let dayTouched = false;
+      const dayInput = h('input', { type: 'date', name: 'day', 'aria-label': 'Den', value: fixedDay || today(), max: localToday() > today() ? localToday() : today(), required: true });
       const takenDay = dayOf(info.taken);
-      const dayInput = h('input', { type: 'date', name: 'day', value: replace?.day || day || takenDay || today(), max: localToday() > today() ? localToday() : today(), required: true });
-      const takenHint = info.taken ? (isImg ? 'Fotka z' : info.takenFromVideo ? 'Natočeno' : 'Soubor z') + ` ${fmtDate(takenDay, true)} v ${timeOf(info.taken)}` : '';
-      const dayHint = h('span', { class: 'hint small muted' }, takenHint && (day || replace) && takenDay !== dayInput.value ? `${takenHint} – ukládám ke dni z kalendáře` : takenHint);
+      const takenNote = info.taken && (info.takenFromVideo || isImg) ? `${isImg ? 'Fotka je' : 'Video je natočené'} ${fmtDate(takenDay, true)} v ${timeOf(info.taken)}.` : '';
+      const dayHint = h('span', { class: 'hint small muted' });
+      const dayChips = h('div', { class: 'chips wrap daychips', role: 'group', 'aria-label': 'Rychlý výběr dne' });
+      const pname = () => state.projects.find((p) => p.id === pid)?.name || '';
+      const setDay = (d, touched) => {
+        dayInput.value = d;
+        if (touched) dayTouched = true;
+        for (const b of dayChips.children) b.setAttribute('aria-pressed', String(b.dataset.day === d));
+      };
+      async function suggestDay() {
+        if (fixedDay) { dayHint.textContent = takenNote; return; }
+        const forPid = pid;
+        const taken = await book.load(forPid);
+        if (forPid !== pid || done) return;
+        const td = today();
+        const def = defaultDay(taken, td);
+        if (!dayTouched) dayInput.value = def;
+        // rychlá volba: dnes + poslední dny bez vteřiny
+        const free = [];
+        for (let i = 1; i <= LOOKBACK && free.length < 3; i++) if (!taken.has(addDays(td, -i))) free.push(addDays(td, -i));
+        dayChips.replaceChildren(...[td, ...free].map((d) => h('button', {
+          type: 'button', class: 'chip', 'data-day': d, 'aria-pressed': String(d === dayInput.value),
+          onclick: () => setDay(d, true),
+        }, relDay(d), d === td && taken.has(td) ? h('span', { class: 'small muted' }, '· už má') : null)));
+        dayHint.textContent = [def !== td && !dayTouched ? `Dnes už ${pname()} vteřinu má – dávám ji k poslednímu dni, kterému chybí.` : '', takenNote].filter(Boolean).join(' ');
+      }
       const note = h('input', { type: 'text', name: 'note', maxlength: 500, placeholder: 'Co se ten den dělo (nepovinné)', value: replace?.note || '' });
 
       const err = h('p', { class: 'small bad', role: 'alert' });
@@ -261,12 +318,13 @@ function editor(file, { projectId, day, replace, index, total }) {
         h('div', { class: 'timeline-row' }, nudge(-0.1), timeLabel, nudge(0.1)),
       ],
       h('div', { class: 'field inline' }, h('span', { class: 'label' }, 'Délka'), lenSeg),
-      h('label', { class: 'field' }, h('span', { class: 'label' }, 'Den'), dayInput, dayHint),
+      h('div', { class: 'field' }, h('span', { class: 'label' }, 'Den'), fixedDay ? null : dayChips, dayInput, dayHint),
       h('label', { class: 'field' }, h('span', { class: 'label' }, 'Poznámka'), note),
       status, err,
       h('div', { class: 'actions sticky-bottom' }, saveBtn, skipBtn, cancelBtn));
       body.replaceChildren(form);
-      dayInput.addEventListener('change', () => { dayHint.textContent = takenHint; });
+      dayInput.addEventListener('change', () => { setDay(dayInput.value, true); dayHint.textContent = takenNote; });
+      suggestDay();
       placeWindow();
     }
   });

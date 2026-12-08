@@ -54,7 +54,9 @@ function parseHash() {
   return { name: decodeURIComponent(name), args: rest.map(decodeURIComponent) };
 }
 
+let renderSeq = 0;  // pořadí překreslení: výsledek staršího (pomalejšího) se zahodí, když mezitím začalo novější
 async function render({ quiet = false } = {}) {
+  const seq = ++renderSeq;
   const { name, args } = parseHash();
   const view = routes[name] || viewHome;
   const prev = current;
@@ -63,13 +65,15 @@ async function render({ quiet = false } = {}) {
   if (!quiet) $app.classList.add('loading');
   const y = window.scrollY;
   try {
-    const content = await view(args, { setCleanup: (fn) => { cleanup = fn; }, quiet });
-    if (content === undefined) return;  // stránka se vykreslila sama (např. probíhající sestřih)
+    const content = await view(args, { setCleanup: (fn) => { if (seq === renderSeq) cleanup = fn; else try { fn(); } catch { /* nic */ } }, quiet });
+    // mezitím se přepnulo jinam (jiná stránka, obnovení): starší pomalejší načtení by přepsalo novou stránku – zahodit
+    if (seq !== renderSeq) return;
+    if (content === undefined) return;  // stránka se vykreslila sama
     $app.replaceChildren(...[content].flat().filter((x) => x != null && x !== false));
     clearTimeout(autoRetry);
     window.scrollTo(0, quiet ? y : 0);
   } catch (e) {
-    if (e.status === 401) return;
+    if (e.status === 401 || seq !== renderSeq) return;
     // výpadek serveru (WEDOS 50x) nebo sítě: zkoušet samo každých 10 s, dokud to nenaskočí
     const down = e.status === 0 || e.status >= 500;
     clearTimeout(autoRetry);
@@ -79,7 +83,7 @@ async function render({ quiet = false } = {}) {
       down ? h('span', { class: 'small secondary' }, ` (${e.message})`) : e.message,
       h('div', { class: 'actions' }, h('button', { class: 'btn', onclick: () => { clearTimeout(autoRetry); render(); } }, 'Zkusit hned'))));
   } finally {
-    $app.classList.remove('loading');
+    if (seq === renderSeq) $app.classList.remove('loading');
   }
 }
 /** Překreslí aktuální stránku po změně (bez blikání a skákání nahoru). */

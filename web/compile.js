@@ -9,8 +9,27 @@ const SIZES = {
   square: { 1080: [1080, 1080], 720: [720, 720] },
 };
 
+/**
+ * Roky od jedněch narozenin do druhých (oba dny včetně, např. 11. 12. 2025 – 11. 12. 2026), nejnovější první;
+ * jen ty, ve kterých můžou být vteřiny (od první vteřiny projektu), nejvýš 4.
+ */
+export function birthdayYears(birth, td, firstDay) {
+  if (!birth) return [];
+  const [by, bm, bd] = birth.split('-').map(Number);
+  const bday = (y) => new Date(Date.UTC(y, bm - 1, bd)).toISOString().slice(0, 10);
+  let y = Number(td.slice(0, 4));
+  if (bday(y) > td) y--;
+  const out = [];
+  for (; y >= by && out.length < 4; y--) {
+    const from = bday(y), to = bday(y + 1);
+    if (firstDay && to < firstDay) break;
+    out.push([`bday${y}`, y === by ? 'Narození → 1. narozeniny' : `Narozeniny ${y} → ${y + 1}`, () => [from, to]]);
+  }
+  return out;
+}
+
 /** Předvolby období: [klíč, popis, () => [od, do]] */
-function presets(td) {
+function presets(td, p) {
   const m = td.slice(0, 7);
   const y = Number(td.slice(0, 4));
   const pm = addMonth(m, -1);
@@ -19,6 +38,7 @@ function presets(td) {
     ['prev', `${monthName(pm).split(' ')[0]}`, () => [`${pm}-01`, addDays(`${m}-01`, -1)]],
     ['year', `Rok ${y}`, () => [`${y}-01-01`, td]],
     ['lastyear', `Rok ${y - 1}`, () => [`${y - 1}-01-01`, `${y - 1}-12-31`]],
+    ...birthdayYears(p.birth_date, td, p.first_day),
     ['all', 'Celé', () => ['2000-01-01', td]],
   ];
 }
@@ -37,7 +57,7 @@ export async function viewCompile([id], { setCleanup, quiet }) {
     preset: saved.preset || 'month',
     from: saved.from || `${td.slice(0, 7)}-01`,
     to: saved.to || td,
-    orientation: saved.orientation || p.orientation || 'landscape',
+    orientation: saved.orientation || 'auto',
     quality: saved.quality || 1080,
     date: saved.date ?? true,
     age: saved.age ?? !!p.birth_date,
@@ -46,7 +66,7 @@ export async function viewCompile([id], { setCleanup, quiet }) {
     onePerDay: saved.onePerDay ?? false,
   };
   const save = () => LS.set(`compile:${p.id}`, opt);
-  const P = presets(td);
+  const P = presets(td, p);
   if (opt.preset !== 'custom') {
     const pr = P.find((x) => x[0] === opt.preset) || P[0];
     [opt.from, opt.to] = pr[2]();
@@ -121,14 +141,23 @@ export async function viewCompile([id], { setCleanup, quiet }) {
     const days = new Set(list.map((c) => c.day)).size;
     const secs = list.reduce((a, c) => a + Math.max(1 / 30, Math.round(c.duration * 30) / 30), 0);
     goBtn.disabled = !list.length;
-    if (!list.length) { summary.replaceChildren('V tomto období nejsou žádné vteřiny.'); return; }
+    if (!list.length) { summary.replaceChildren('V tomto období nejsou žádné vteřiny.'); autoNote.textContent = ''; return; }
     const first = list[0].day, last = list[list.length - 1].day;
     summary.replaceChildren(h('b', null, `${list.length} ${plural(list.length, 'vteřina', 'vteřiny', 'vteřin')}`),
       ` z ${days} ${plural(days, 'dne', 'dnů', 'dnů')} (${fmtDate(first, true)} – ${fmtDate(last, true)}) · sestřih bude mít `, h('b', null, clock(secs)));
+    autoNote.textContent = opt.orientation === 'auto' ? `Podle vteřin: ${ORIENT[autoOrientation(list)].toLowerCase()}` : '';
     const multi = clips.length !== new Set(clips.map((c) => c.day)).size;
     onePerDayRow.hidden = !multi;
   }
 
+  const autoNote = h('span', { class: 'hint small muted' });
+  /** Formát podle vteřin: jak je natočená většina (na šířku / na výšku / čtverec). */
+  const autoOrientation = (list) => {
+    const n = { landscape: 0, portrait: 0, square: 0 };
+    for (const c of list) n[c.width > c.height * 1.1 ? 'landscape' : c.height > c.width * 1.1 ? 'portrait' : 'square']++;
+    return n.portrait > n.landscape && n.portrait >= n.square ? 'portrait' : n.square > n.landscape && n.square > n.portrait ? 'square' : 'landscape';
+  };
+  const orientation = (list) => (opt.orientation === 'auto' ? autoOrientation(list) : opt.orientation);
   const goBtn = h('button', { type: 'button', class: 'btn primary big', disabled: true, onclick: () => run() }, icon('film'), 'Vytvořit sestřih');
   const onePerDayRow = toggle('onePerDay', 'Jen jedna vteřina na den', 'Když je v jeden den víc vteřin, vezme se jen první.');
   const form = h('div', null,
@@ -136,7 +165,7 @@ export async function viewCompile([id], { setCleanup, quiet }) {
       h('div', { class: 'row2' }, h('label', { class: 'field' }, h('span', { class: 'label' }, 'Od'), fromI), h('label', { class: 'field' }, h('span', { class: 'label' }, 'Do'), toI)),
       summary),
     h('section', { class: 'card' }, h('h2', null, 'Jak má vypadat'),
-      h('div', { class: 'field' }, h('span', { class: 'label' }, 'Formát'), seg('orientation', Object.entries(ORIENT).map(([k, v]) => [k, v.split(' (')[0]]), 'Formát')),
+      h('div', { class: 'field' }, h('span', { class: 'label' }, 'Formát'), seg('orientation', [['auto', 'Automaticky'], ...Object.entries(ORIENT).map(([k, v]) => [k, v.split(' (')[0]])], 'Formát'), autoNote),
       h('div', { class: 'field' }, h('span', { class: 'label' }, 'Kvalita'), seg('quality', [[1080, 'Full HD'], [720, 'Menší (720p)']], 'Kvalita')),
       toggle('date', 'Datum ve videu'),
       p.birth_date ? toggle('age', 'Věk ve videu', `např. „${ageText(p.birth_date, td) || '1 rok'}“`) : null,
@@ -159,7 +188,7 @@ export async function viewCompile([id], { setCleanup, quiet }) {
   async function run() {
     const list = selected();
     if (!list.length) return;
-    const [width, height] = SIZES[opt.orientation][opt.quality];
+    const [width, height] = SIZES[orientation(list)][opt.quality];
     const input = list.map((c) => ({
       url: new URL(clipUrl(c.id), location.href).href,
       duration: c.duration,

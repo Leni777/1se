@@ -18,13 +18,18 @@ Bude na **https://app.makuderovi.cz/1se/**. Tabulky v databázi mají předponu 
 ## Jak appka funguje
 
 - **Přihlášení** jen heslem (skryté jméno `leni` pro správce hesel v prohlížeči).
-- **Projekty** – jeden pro každé dítě: jméno, barva, formát sestřihu (na šířku / na výšku / čtverec), volitelně
-  datum narození (pak umí sestřih ukázat věk: „2 roky a 3 měsíce“). Na přehledu je u každého poslední vteřina, kolik
+- **Projekty** – jeden pro každé dítě: jméno, barva, volitelně datum narození (pak umí sestřih ukázat věk: „2 roky
+  a 3 měsíce“ a nabídnout období od jedněch narozenin do druhých). Na přehledu je u každého poslední vteřina, kolik
   jich je, kolik dní v řadě a jestli už je dnešní.
 - **Přidání vteřiny** (*Dnešní vteřina*, *Přidat vteřinu*, nebo klepnutí na prázdný den v kalendáři): výběr videa
   z telefonu (nebo natočení, nebo fotka). V editoru je náhled, pás snímků s rámečkem vybrané vteřiny (táhnout prstem,
-  posuvník, jemně po 0,1 s), délka 1 / 2 / 3 s, den a poznámka. Den se vezme z videa (kdy bylo natočené), při klepnutí
-  na den v kalendáři ten den. Vybrat jde i víc videí najednou – editor je projde jedno po druhém.
+  posuvník, jemně po 0,1 s), délka 1 / 2 / 3 s, den a poznámka. Vybrat jde i víc videí najednou – editor je projde
+  jedno po druhém.
+- **Den vteřiny = kdy ji přidávám, ne kdy bylo video natočené** (Lenka 8. 12. 2026: občas jeden den zapomene natočit
+  a jindy natočí dvě – každé má patřit k jinému dni). Výchozí je dnes; když už dnes dítě vteřinu má, nabídne se poslední
+  den, kterému chybí (nejvýš 60 dní zpět; při víc videích najednou se počítají i právě uložená). Nad polem s datem je
+  rychlá volba: Dnes („už má“) a poslední tři dny bez vteřiny. Při klepnutí na den v kalendáři nebo při nahrazení je den
+  daný. Kdy bylo video natočené, je jen pro informaci pod datem.
 - **Stříhání běží v telefonu** (WebCodecs, knihovna Mediabunny): vybraný úsek se převede na MP4 (H.264 + AAC, delší
   strana max 1920 px, 30 snímků/s, otočení telefonu „zapečené“ do obrazu) a na server jde jen ta vteřina (obvykle
   0,2–2 MB) s náhledem. Celé původní video se nikam nenahrává.
@@ -32,7 +37,9 @@ Bude na **https://app.makuderovi.cz/1se/**. Tabulky v databázi mají předponu 
   Klepnutí na vteřinu: přehrání, poznámka, věk, předchozí/další, *Upravit* (den, poznámka), *Nahradit* jiným videem,
   přidat další vteřinu k tomu dni, přesunout k jinému projektu, stáhnout, smazat (s *Vrátit*).
   *Přehrát měsíc* pustí vteřiny měsíce jednu za druhou (bez skládání).
-- **Sestřih**: období (tento měsíc, minulý měsíc, letos, loni, celé, vlastní od–do), formát, kvalita (Full HD / 720p),
+- **Sestřih**: období (tento měsíc, minulý měsíc, letos, loni, **od jedněch narozenin do druhých** – např. 11. 12. 2025
+  – 11. 12. 2026, oba dny včetně, poslední 4 roky s vteřinami –, celé, vlastní od–do), formát (**automaticky** podle
+  toho, jak je natočená většina vteřin, jako v 1SE; jde přepnout na šířku / na výšku / čtverec), kvalita (Full HD / 720p),
   datum, věk a jméno ve videu, se zvukem nebo bez, případně jen jedna vteřina na den. Video se skládá přímo v telefonu
   (rok vteřin trvá pár minut; obrazovka zůstane zapnutá), pak **Sdílet** (WhatsApp…) nebo **Stáhnout**.
   Vteřiny jiného poměru stran (na výšku v sestřihu na šířku) jsou celé na rozmazaném pozadí; zvuk se na střizích

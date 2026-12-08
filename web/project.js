@@ -258,14 +258,13 @@ export function projectForm(p = null) {
     title: p ? 'Nastavení projektu' : 'Nový projekt',
     fields: [
       { name: 'name', label: 'Název (jméno dítěte)', value: p?.name || '', placeholder: 'např. Anička' },
-      { name: 'orientation', label: 'Formát sestřihu', type: 'select', value: p?.orientation || 'landscape', options: Object.entries(ORIENT) },
       { name: 'birth_date', label: 'Datum narození (nepovinné – věk do sestřihu)', type: 'date', value: p?.birth_date || '' },
     ],
     extra: h('div', null, h('div', { class: 'field' }, h('span', { class: 'label' }, 'Barva'), swatches),
       p ? h('div', { class: 'actions' }, h('button', { type: 'button', class: 'btn danger small', onclick: () => deleteProject(p) }, icon('trash'), 'Smazat projekt')) : null),
     submitLabel: p ? 'Uložit' : 'Založit',
     submit: async (v) => {
-      const body = { name: v.name, orientation: v.orientation, birth_date: v.birth_date || null, color };
+      const body = { name: v.name, birth_date: v.birth_date || null, color };
       if (p) await api(`/api/projects/${p.id}`, { method: 'PUT', body });
       else {
         const r = await api('/api/projects', { method: 'POST', body });
