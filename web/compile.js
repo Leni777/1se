@@ -45,10 +45,15 @@ function presets(td, p) {
 
 let job = null;  // probíhající sestřih (přežije překreslení stránky)
 
-/** Popisek vteřiny v sestřihu: den z kalendáře (ke kterému je vteřina přidaná, ne kdy bylo video natočené), věk, jméno. */
+/**
+ * Text vteřiny v sestřihu: den z kalendáře (ke kterému je vteřina přidaná, ne kdy bylo video natočené), jméno a věk,
+ * popisek vteřiny – každé jde vypnout. Popisek je { caption } (zalomí se až při kreslení, podle šířky videa).
+ */
 export function clipLabel(c, p, opt) {
   const second = [opt.name ? p.name : null, opt.age && p.birth_date ? ageText(p.birth_date, c.day) : null].filter(Boolean).join(' · ');
-  return [opt.date ? fmtDate(c.day, true) : null, second || null].filter(Boolean);
+  const out = [opt.date ? fmtDate(c.day, true) : null, second || null].filter(Boolean);
+  if (opt.note && c.note && c.note.trim()) out.push({ caption: c.note.trim() });
+  return out;
 }
 
 export async function viewCompile([id], { setCleanup, quiet }) {
@@ -68,6 +73,7 @@ export async function viewCompile([id], { setCleanup, quiet }) {
     date: saved.date ?? true,
     age: saved.age ?? !!p.birth_date,
     name: saved.name ?? false,
+    note: saved.note ?? true,
     audio: saved.audio ?? true,
     onePerDay: saved.onePerDay ?? false,
   };
@@ -176,6 +182,7 @@ export async function viewCompile([id], { setCleanup, quiet }) {
       toggle('date', 'Datum ve videu'),
       p.birth_date ? toggle('age', 'Věk ve videu', `např. „${ageText(p.birth_date, td) || '1 rok'}“`) : null,
       toggle('name', `Jméno ve videu (${p.name})`),
+      toggle('note', 'Popisky ve videu', 'Text, který je napsaný u vteřiny.'),
       toggle('audio', 'Se zvukem'),
       onePerDayRow),
     h('div', { class: 'actions center' }, goBtn),

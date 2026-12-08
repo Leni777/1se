@@ -144,7 +144,9 @@ export function clipSheet(list, idx, p) {
       h('button', { type: 'button', class: 'iconbtn', 'aria-label': 'Předchozí vteřina', disabled: idx <= 0 ? true : null, onclick: () => go(-1) }, icon('back')),
       video,
       h('button', { type: 'button', class: 'iconbtn', 'aria-label': 'Další vteřina', disabled: idx >= list.length - 1 ? true : null, onclick: () => go(1) }, icon('fwd'))),
-    c.note ? h('p', { class: 'clipnote' }, c.note) : null,
+    c.note
+      ? h('p', { class: 'clipnote' }, c.note)
+      : h('button', { type: 'button', class: 'btn small addnote', onclick: () => editClip(c) }, icon('plus'), 'Přidat popisek'),
     h('p', { class: 'small muted' }, [age ? `${p.name}: ${age}` : null, meta].filter(Boolean).join(' · ')),
     h('div', { class: 'actions' },
       h('button', { type: 'button', class: 'btn', onclick: () => editClip(c) }, icon('edit'), 'Upravit'),
@@ -155,7 +157,7 @@ export function clipSheet(list, idx, p) {
 
 function clipMenu(c, p) {
   actionSheet(fmtDayLong(c.day), [
-    { label: 'Upravit den nebo poznámku', icon: 'edit', run: () => editClip(c) },
+    { label: 'Upravit popisek nebo den', icon: 'edit', run: () => editClip(c) },
     { label: 'Nahradit jiným videem', icon: 'repeat', run: () => addClips({ projectId: p.id, replace: c }) },
     { label: 'Přidat další vteřinu k tomuto dni', icon: 'plus', run: () => addClips({ projectId: p.id, day: c.day }) },
     state.projects.length > 1 ? { label: 'Přesunout k jinému projektu', icon: 'move', run: () => moveClip(c) } : null,
@@ -168,8 +170,9 @@ function editClip(c) {
   formSheet({
     title: 'Upravit vteřinu',
     fields: [
+      { name: 'note', label: 'Popisek', type: 'textarea', rows: 2, value: c.note || '', placeholder: 'Co se ten den dělo',
+        hint: 'V sestřihu se ukáže pod datem, když je zapnuté „Popisky ve videu“.' },
       { name: 'day', label: 'Den', type: 'date', value: c.day },
-      { name: 'note', label: 'Poznámka', value: c.note || '', placeholder: 'Co se ten den dělo' },
     ],
     submit: async (v) => {
       await api(`/api/clips/${c.id}`, { method: 'PUT', body: { day: v.day, note: v.note } });

@@ -162,22 +162,24 @@ ENCODE = ['-c:v', 'libx264', '-preset', 'medium', '-crf', '21', '-profile:v', 'h
 AUDIO = ['-af', 'apad', '-c:a', 'aac', '-b:a', '128k', '-ac', '2', '-ar', '48000']
 
 
-def convert(src, dst, thumb, duration, audio=True, still=False):
+def convert(src, dst, thumb, duration, audio=True, still=False, start=0.0):
     """Vteřina z 1SE → MP4 jako z appky (otočení podle telefonu ffmpeg „zapeče“ sám) + náhled.
 
     Obraz i zvuk se doplní na celou délku vteřiny: některé vteřiny z 1SE mají obraz kratší než zvuk (např. 0,23 s
     obrazu a 1 s zvuku) – 1SE pak drží poslední snímek, tady taky (tpad), a chybějící konec zvuku je ticho (apad).
 
     still: video má jen jeden snímek (občas u 1SE; ffmpeg 4.4 na tom s fps/tpad spadne) → první snímek jako stojící
-    obraz na celou délku, zvuk z původní vteřiny."""
+    obraz na celou délku, zvuk z původní vteřiny.
+    start: odkud v src vystřihnout (u původního celého videa místo, které vybrala v 1SE)."""
+    ss = ['-ss', f'{start:.3f}'] if start > 0 else []
     if still:
         frame = os.path.join(os.path.dirname(dst), 'frame.png')
-        run(['ffmpeg', '-nostdin', '-v', 'error', '-y', '-i', src, '-frames:v', '1', frame])
-        cmd = ['ffmpeg', '-nostdin', '-v', 'error', '-y', '-loop', '1', '-framerate', '30', '-i', frame, '-i', src,
+        run(['ffmpeg', '-nostdin', '-v', 'error', '-y', *ss, '-i', src, '-frames:v', '1', frame])
+        cmd = ['ffmpeg', '-nostdin', '-v', 'error', '-y', '-loop', '1', '-framerate', '30', '-i', frame, *ss, '-i', src,
                '-t', f'{duration:.3f}', '-map', '0:v:0', '-map_metadata', '-1', '-vf', f'{SCALE},format=yuv420p']
         cmd += ENCODE + (['-map', '1:a:0'] + AUDIO if audio else [])
     else:
-        cmd = ['ffmpeg', '-nostdin', '-v', 'error', '-y', '-i', src, '-t', f'{duration:.3f}',
+        cmd = ['ffmpeg', '-nostdin', '-v', 'error', '-y', *ss, '-i', src, '-t', f'{duration:.3f}',
                '-map', '0:v:0', '-map_metadata', '-1', '-map_chapters', '-1',
                '-vf', f'{SCALE},fps=30,format=yuv420p,tpad=stop_mode=clone:stop_duration=10']
         cmd += ENCODE + (['-map', '0:a:0'] + AUDIO if audio else [])
@@ -193,25 +195,34 @@ def convert(src, dst, thumb, duration, audio=True, still=False):
     return info
 
 
-def import_one(bk, api, work, pid, s):
+def import_one(bk, api, work, pid, s, original=None, replace=None):
+    """Jedna vteřina z 1SE do appky. original = celé původní video (vteřina se vystřihne znovu od místa, které bylo
+    vybrané v 1SE – když je ta z 1SE poškozená), replace = id vteřiny v appce, kterou nahradí."""
     key = s['key']
     meta = bk.meta.get(key, {})
     d = tempfile.mkdtemp(dir=work)
     try:
-        src = os.path.join(d, 'in.mov')
-        with open(src, 'wb') as f:
-            f.write(bk.read(bk.video_path(key)))
+        start = 0.0
+        if original:
+            src = original
+            start = float(meta.get('start_time') or 0)
+        else:
+            src = os.path.join(d, 'in.mov')
+            with open(src, 'wb') as f:
+                f.write(bk.read(bk.video_path(key)))
         raw = probe(src)
+        if start >= raw['duration']:
+            raise RuntimeError(f'původní video má jen {raw["duration"]:.1f} s, vteřina z 1SE začíná v {start:.1f} s')
         dur = float(meta.get('duration') or 1.0)
-        dur = max(0.2, min(dur, raw['duration'], 10.0))
+        dur = max(0.2, min(dur, raw['duration'] - start, 10.0))
         dst, thumb = os.path.join(d, 'out.mp4'), os.path.join(d, 'thumb.jpg')
         still = raw['video_duration'] < 0.1
         try:
-            info = convert(src, dst, thumb, dur, bool(raw['audio']), still)
+            info = convert(src, dst, thumb, dur, bool(raw['audio']), still, start)
         except RuntimeError:
             if still:
                 raise
-            info = convert(src, dst, thumb, dur, bool(raw['audio']), True)  # obraz nejde převést → aspoň první snímek
+            info = convert(src, dst, thumb, dur, bool(raw['audio']), True, start)  # obraz nejde převést → aspoň první snímek
         if info['video'] != 'h264' or abs(info['duration'] - dur) > 0.1 or info['video_duration'] < dur - 0.1:
             raise RuntimeError(f'převod nesedí: {info} (čekáno {dur:.2f} s)')
         fields = {'project_id': pid, 'day': s['date'], 'duration': f"{info['duration']:.3f}", 'width': info['width'],
@@ -223,6 +234,8 @@ def import_one(bk, api, work, pid, s):
             video = f.read()
         with open(thumb, 'rb') as f:
             jpg = f.read()
+        if replace:
+            fields['replace'] = replace
         r = api.upload(fields, {'video': ('clip.mp4', video, 'video/mp4'), 'thumb': ('thumb.jpg', jpg, 'image/jpeg')})
         return r['clip'], len(video)
     finally:
@@ -238,8 +251,17 @@ def main():
     ap.add_argument('--birth', action='append', default=[], help='"Jméno=RRRR-MM-DD" – datum narození pro nový projekt')
     ap.add_argument('--jobs', type=int, default=max(1, min(8, (os.cpu_count() or 2) // 3)))
     ap.add_argument('--limit', type=int, default=0, help='jen prvních N vteřin z každého projektu (zkouška)')
+    ap.add_argument('--original', action='append', default=[], metavar='"Jméno:RRRR-MM-DD=video"',
+                    help='vteřinu toho dne znovu vystřihnout z původního celého videa (stejné místo jako v 1SE) a nahradit')
     ap.add_argument('--dry-run', action='store_true', help='jen vypsat, co by se dělalo')
     a = ap.parse_args()
+
+    originals = {}
+    for o in a.original:
+        m = re.fullmatch(r'(.+):(\d{4}-\d{2}-\d{2})=(.+)', o)
+        if not m or not os.path.isfile(m.group(3)):
+            raise SystemExit(f'--original: čekám "Jméno:RRRR-MM-DD=cesta k videu", ne {o!r} (nebo soubor neexistuje)')
+        originals[(m.group(1).strip(), m.group(2))] = m.group(3)
 
     births = {}
     for b in a.birth:
@@ -276,12 +298,19 @@ def main():
             proj = api.call('POST', '/api/projects', {'name': p['title'], 'color': color, 'source_id': sid,
                                                       'birth_date': births.get(p['title'])})['project']
             print(f"Založen projekt {proj['name']}" + (f" (narozen {proj['birth_date']})" if proj.get('birth_date') else ''))
-        done = set()
+        done = {}
         if proj['id']:
-            done = {c['source_id'] for c in api.call('GET', f"/api/clips?project={proj['id']}")['clips'] if c['source'] == '1se'}
-        todo = [s for s in snippets if s['key'] not in done]
-        print(f"{proj['name']}: v appce už {len(done)}, převedu {len(todo)}")
+            done = {c['source_id']: c['id'] for c in api.call('GET', f"/api/clips?project={proj['id']}")['clips'] if c['source'] == '1se'}
+        todo = []
+        for s in snippets:
+            orig = originals.pop((p['title'], s['date']), None)
+            if orig or s['key'] not in done:
+                todo.append((s, orig, done.get(s['key']) if orig else None))
+        print(f"{proj['name']}: v appce už {len(done)}, převedu {len(todo)}"
+              + ''.join(f"\n  {s['date']} znovu z původního videa {os.path.basename(o)}" for s, o, _ in todo if o))
         plan.append((p, proj, snippets, todo))
+    if originals:
+        raise SystemExit('--original: v záloze není vteřina pro ' + ', '.join(f'{n} {d}' for n, d in originals))
     if a.dry_run:
         return
 
@@ -290,7 +319,7 @@ def main():
     errors, n, size, t0 = [], 0, 0, time.time()
     try:
         with cf.ThreadPoolExecutor(a.jobs) as ex:
-            futs = {ex.submit(import_one, bk, api, work, proj['id'], s): (proj['name'], s) for _, proj, _, todo in plan for s in todo}
+            futs = {ex.submit(import_one, bk, api, work, proj['id'], s, orig, rid): (proj['name'], s) for _, proj, _, todo in plan for s, orig, rid in todo}
             for f in cf.as_completed(futs):
                 name, s = futs[f]
                 n += 1

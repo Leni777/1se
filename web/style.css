@@ -227,6 +227,7 @@ main:has(.projects) { max-width: 960px; }
 .clipnav { display: flex; align-items: center; gap: 6px; }
 .clipvideo, .result-video { width: 100%; min-width: 0; flex: 1; max-height: 62vh; border-radius: 12px; background: #000; display: block; }
 .clipnote { margin: 10px 2px 2px; font-size: 1rem; }
+.addnote { margin: 10px 2px 2px; }
 @media (max-width: 520px) { .clipnav .iconbtn { display: none; } }
 .pv-stage { position: relative; aspect-ratio: 16 / 9; background: #000; border-radius: 12px; overflow: hidden; }
 .pv { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; opacity: 0; }

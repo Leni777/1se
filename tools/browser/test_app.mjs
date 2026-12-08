@@ -150,7 +150,7 @@ await step('přehled: souhrn projektu, dnešní vteřina, řada dní', async () 
   await p.screenshot({ path: SHOTS + 'pc-prehled.png' });
 });
 
-await step('detail vteřiny: video, poznámka, věk, úprava a smazání s vrácením', async () => {
+await step('detail vteřiny: video, popisek, věk, úprava a smazání s vrácením', async () => {
   const day = addDays(TODAY, -1);
   await gotoView(p, `#/p/${PID}/${day.slice(0, 7)}`);
   await p.click(`.day[data-day="${day}"]`);
@@ -159,11 +159,12 @@ await step('detail vteřiny: video, poznámka, věk, úprava a smazání s vrác
   expect(t.includes('Na hřišti') && t.includes('Anička: 3 roky'), t);
   await p.waitForFunction(() => document.querySelector('dialog video.clipvideo').readyState >= 2, null, { timeout: 10000 });
   await p.click('dialog button:has-text("Upravit")');
-  await p.fill('dialog input[name=note]', 'Na hřišti s Bárou');
+  expect(await p.locator('dialog [name=note]').evaluate((el) => el === document.activeElement), 'kurzor rovnou v popisku');
+  await p.fill('dialog [name=note]', 'Na hřišti s Bárou');
   await p.click('dialog button[type=submit]');
   const oldCell = await p.$(`.day[data-day="${day}"]`);
   expect(await toastHas(p, 'Uloženo'), 'uloženo');
-  await p.waitForFunction((el) => !el.isConnected, oldCell);  // kalendář se překreslil s novou poznámkou
+  await p.waitForFunction((el) => !el.isConnected, oldCell);  // kalendář se překreslil s novým popiskem
   await p.click(`.day[data-day="${day}"]`);
   await p.waitForSelector('dialog[open] .clipnote:has-text("s Bárou")');
   await p.click('dialog button:has-text("Smazat")');
@@ -171,6 +172,13 @@ await step('detail vteřiny: video, poznámka, věk, úprava a smazání s vrác
   await p.waitForSelector(`.day[data-day="${day}"]:not(.has)`);
   await p.click('#toast button');
   await p.waitForSelector(`.day[data-day="${day}"].has`);
+  // vteřina bez popisku: tlačítko Přidat popisek rovnou v detailu
+  await gotoView(p, `#/p/${PID}/${TODAY.slice(0, 7)}`);
+  await p.click(`.day[data-day="${TODAY}"]`);
+  await p.click('dialog[open] button.addnote:has-text("Přidat popisek")');
+  await p.waitForSelector('dialog[open] textarea[name=note]');
+  expect(await p.locator('dialog textarea[name=note]').evaluate((el) => el === document.activeElement), 'kurzor v popisku');
+  await p.click('dialog button:has-text("Zrušit")');
 });
 
 await step('prázdný den v kalendáři → výběr videa k tomu dni', async () => {
@@ -261,6 +269,27 @@ await step('popisek v sestřihu = den z kalendáře, ne den natočení', async (
   expect(label[0] === `${d}. ${mo}. ${y}` && label[1] === 'Anička', JSON.stringify(label));
 });
 
+await step('popisky ve videu: jdou vypnout, dlouhý se zalomí', async () => {
+  const r = await p.evaluate(async (td) => {
+    const { clipLabel } = await import('./compile.js');
+    const { wrapText } = await import('./media.js');
+    const c = { day: td, note: '  Pečení perníčků s tátou  ' };
+    const pp = { name: 'Martínek', birth_date: '2021-12-11' };
+    const ctx = new OffscreenCanvas(10, 10).getContext('2d');
+    ctx.font = '500 40px sans-serif';
+    return {
+      on: clipLabel(c, pp, { date: true, age: true, name: false, note: true }),
+      off: clipLabel(c, pp, { date: true, age: true, name: false, note: false }),
+      empty: clipLabel({ day: td, note: '' }, pp, { date: false, age: false, name: false, note: true }),
+      wrapped: wrapText(ctx, 'slovo '.repeat(60), 400),
+    };
+  }, TODAY);
+  expect(r.on.length === 3 && r.on[2].caption === 'Pečení perníčků s tátou', JSON.stringify(r.on));
+  expect(r.off.length === 2 && r.off.every((l) => typeof l === 'string'), JSON.stringify(r.off));
+  expect(r.empty.length === 0, JSON.stringify(r.empty));
+  expect(r.wrapped.length === 3 && r.wrapped[2].endsWith('…'), JSON.stringify(r.wrapped));
+});
+
 await step('narozeniny → narozeniny: všechny roky od narození', async () => {
   const years = await p.evaluate(async () => {
     const { birthdayYears } = await import('./compile.js');
@@ -273,6 +302,7 @@ await step('narozeniny → narozeniny: všechny roky od narození', async () => 
 
 await step('sestřih na výšku 720p bez zvuku, jen tento měsíc', async () => {
   await p.click('text=Udělat jiný');
+  expect(await p.locator('label.toggle:has-text("Popisky ve videu") input').isChecked(), 'popisky ve videu zapnuté');
   await p.click('button[data-preset=month]');
   await p.click('.seg button[data-v=portrait]');
   await p.click('.seg button[data-v="720"]');

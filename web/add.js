@@ -247,7 +247,7 @@ function editor(file, { projectId, day, replace, index, total, book = dayBook() 
         }, relDay(d), d === td && taken.has(td) ? h('span', { class: 'small muted' }, '· už má') : null)));
         dayHint.textContent = def !== td && !dayTouched ? `Dnes už ${pname()} vteřinu má – dávám ji k poslednímu dni, kterému chybí.` : '';
       }
-      const note = h('input', { type: 'text', name: 'note', maxlength: 500, placeholder: 'Co se ten den dělo (nepovinné)', value: replace?.note || '' });
+      const note = h('input', { type: 'text', name: 'note', maxlength: 500, placeholder: 'Co se ten den dělo (nepovinné, ukáže se v sestřihu)', value: replace?.note || '' });
 
       const err = h('p', { class: 'small bad', role: 'alert' });
       const bar = h('div', { class: 'bar' }, h('span'));
@@ -314,7 +314,7 @@ function editor(file, { projectId, day, replace, index, total, book = dayBook() 
       ],
       h('div', { class: 'field inline' }, h('span', { class: 'label' }, 'Délka'), lenSeg),
       h('div', { class: 'field' }, h('span', { class: 'label' }, 'Den'), fixedDay ? null : dayChips, dayInput, dayHint),
-      h('label', { class: 'field' }, h('span', { class: 'label' }, 'Poznámka'), note),
+      h('label', { class: 'field' }, h('span', { class: 'label' }, 'Popisek'), note),
       status, err,
       h('div', { class: 'actions sticky-bottom' }, saveBtn, skipBtn, cancelBtn));
       body.replaceChildren(form);

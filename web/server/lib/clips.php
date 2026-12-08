@@ -267,10 +267,11 @@ function clip_upload(): array
     $note = is_string($_POST['note'] ?? null) ? mb_substr(trim($_POST['note']), 0, 500) : '';
     $source = ($_POST['source'] ?? '') === '1se' ? '1se' : 'app';
     $sourceId = is_string($_POST['source_id'] ?? null) && $_POST['source_id'] !== '' ? mb_substr($_POST['source_id'], 0, 100) : null;
-    if ($sourceId !== null && ($dup = q_one('SELECT * FROM onese_clips WHERE source = ? AND source_id = ? AND project_id = ? AND deleted_at IS NULL', [$source, $sourceId, $projectId]))) {
-        return ['clip' => clip_out($dup), 'duplicate' => true];  // import podruhé nic nezdvojí
-    }
     $replace = isset($_POST['replace']) && $_POST['replace'] !== '' ? clip_row(int_id($_POST['replace'], 'nahrazovaná vteřina')) : null;
+    // import podruhé nic nezdvojí; nahrazení (vteřina z 1SE znovu vystřižená z původního videa) ano
+    if (!$replace && $sourceId !== null && ($dup = q_one('SELECT * FROM onese_clips WHERE source = ? AND source_id = ? AND project_id = ? AND deleted_at IS NULL', [$source, $sourceId, $projectId]))) {
+        return ['clip' => clip_out($dup), 'duplicate' => true];
+    }
 
     $name = bin2hex(random_bytes(12));
     $file = substr($day, 0, 4) . "/$name.mp4";

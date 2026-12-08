@@ -213,6 +213,10 @@ st, r = clip(A, P, day(-30), source="1se", source_id="1se-abc")
 check("import 1SE", st == 200 and r["clip"]["source"] == "1se" and r["clip"]["source_id"] == "1se-abc" and not r.get("duplicate"), r)
 st, r2 = clip(A, P, day(-30), source="1se", source_id="1se-abc")
 check("import 1SE podruhé = stejná vteřina", st == 200 and r2.get("duplicate") and r2["clip"]["id"] == r["clip"]["id"], r2)
+st, r3 = clip(A, P, day(-30), video=VIDEO2, source="1se", source_id="1se-abc", replace=r["clip"]["id"])
+check("vteřina z 1SE nahrazená vteřinou z původního videa", st == 200 and not r3.get("duplicate") and r3.get("replaced") == r["clip"]["id"]
+      and r3["clip"]["source_id"] == "1se-abc" and r3["clip"]["day"] == day(-30), r3)
+check("po nahrazení je k 1SE klíči jen nová", [c["id"] for c in A.ok("GET", f"/api/clips?project={P}&from={day(-30)}&to={day(-30)}")["clips"]] == [r3["clip"]["id"]])
 
 # smazání projektu
 A.ok("DELETE", f"/api/projects/{ba['id']}")

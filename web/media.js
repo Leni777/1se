@@ -255,22 +255,55 @@ function drawFrame(ctx, src, W, H, bg) {
 }
 
 /** Popisek vlevo dole (datum, věk). První řádek větší. */
+const FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+
+/** Text rozdělený na řádky do šířky maxW (nejvýš max řádků, pak „…“). */
+export function wrapText(ctx, text, maxW, max = 3) {
+  const out = [];
+  for (const para of String(text).split(/\n+/)) {
+    let line = '';
+    for (const word of para.split(/\s+/).filter(Boolean)) {
+      const next = line ? `${line} ${word}` : word;
+      if (line && ctx.measureText(next).width > maxW) { out.push(line); line = word; } else line = next;
+    }
+    if (line) out.push(line);
+  }
+  if (out.length > max) {
+    let last = out[max - 1];
+    while (last && ctx.measureText(`${last}…`).width > maxW) last = last.slice(0, -1);
+    out.splice(max - 1, out.length, `${last.trimEnd()}…`);
+  }
+  return out;
+}
+
+/**
+ * Text vteřiny vlevo dole: první řádek větší (datum), další menší (jméno · věk), popisek ({ caption }) menší
+ * a zalomený do šířky videa.
+ */
 function drawLabel(ctx, lines, W, H) {
   if (!lines.length) return;
   const fs = Math.round(Math.min(W, H) * 0.052);
+  const small = Math.round(fs * 0.72);
   const x = Math.round(fs * 0.8);
-  let y = H - Math.round(fs * 0.85);
   ctx.save();
+  const rows = [];
+  lines.forEach((l, i) => {
+    if (typeof l === 'string') rows.push({ text: l, size: i === 0 ? fs : small, weight: i === 0 ? 650 : 500 });
+    else {
+      ctx.font = `500 ${small}px ${FONT}`;
+      for (const t of wrapText(ctx, l.caption, W - 2 * x)) rows.push({ text: t, size: small, weight: 500 });
+    }
+  });
+  let y = H - Math.round(fs * 0.85);
   ctx.fillStyle = '#ffffff';
   ctx.shadowColor = 'rgba(0, 0, 0, 0.65)';
   ctx.shadowBlur = fs * 0.35;
   ctx.shadowOffsetY = fs * 0.06;
   ctx.textBaseline = 'alphabetic';
-  for (let i = lines.length - 1; i >= 0; i--) {
-    const size = i === 0 ? fs : Math.round(fs * 0.72);
-    ctx.font = `${i === 0 ? 650 : 500} ${size}px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`;
-    ctx.fillText(lines[i], x, y);
-    y -= Math.round(size * 1.3);
+  for (let i = rows.length - 1; i >= 0; i--) {
+    ctx.font = `${rows[i].weight} ${rows[i].size}px ${FONT}`;
+    ctx.fillText(rows[i].text, x, y);
+    y -= Math.round(rows[i].size * 1.3);
   }
   ctx.restore();
 }

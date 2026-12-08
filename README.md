@@ -23,7 +23,7 @@ Bude na **https://app.makuderovi.cz/1se/**. Tabulky v databázi mají předponu 
   jich je, kolik dní v řadě a jestli už je dnešní.
 - **Přidání vteřiny** (*Dnešní vteřina*, *Přidat vteřinu*, nebo klepnutí na prázdný den v kalendáři): výběr videa
   z telefonu (nebo natočení, nebo fotka). V editoru je náhled, pás snímků s rámečkem vybrané vteřiny (táhnout prstem,
-  posuvník, jemně po 0,1 s), délka 1 / 2 / 3 s, den a poznámka. Vybrat jde i víc videí najednou – editor je projde
+  posuvník, jemně po 0,1 s), délka 1 / 2 / 3 s, den a popisek. Vybrat jde i víc videí najednou – editor je projde
   jedno po druhém.
 - **Den vteřiny = kdy ji přidávám, ne kdy bylo video natočené** (Lenka 8. 12. 2026: občas jeden den zapomene natočit
   a jindy natočí dvě – každé má patřit k jinému dni). Výchozí je dnes; když už dnes dítě vteřinu má, nabídne se poslední
@@ -35,13 +35,15 @@ Bude na **https://app.makuderovi.cz/1se/**. Tabulky v databázi mají předponu 
   strana max 1920 px, 30 snímků/s, otočení telefonu „zapečené“ do obrazu) a na server jde jen ta vteřina (obvykle
   0,2–2 MB) s náhledem. Celé původní video se nikam nenahrává.
 - **Kalendář** měsíce s náhledy, víc vteřin v jeden den (číslo v rohu), přechod mezi měsíci a výběr měsíce/roku.
-  Klepnutí na vteřinu: přehrání, poznámka, věk, předchozí/další, *Upravit* (den, poznámka), *Nahradit* jiným videem,
+  Klepnutí na vteřinu: přehrání, popisek (když chybí, tlačítko *Přidat popisek*), věk, předchozí/další, *Upravit*
+  (popisek, den), *Nahradit* jiným videem,
   přidat další vteřinu k tomu dni, přesunout k jinému projektu, stáhnout, smazat (s *Vrátit*).
   *Přehrát měsíc* pustí vteřiny měsíce jednu za druhou (bez skládání).
 - **Sestřih**: období (tento měsíc, minulý měsíc, letos, loni, **od jedněch narozenin do druhých** – např. 11. 12. 2025
-  – 11. 12. 2026, oba dny včetně, poslední 4 roky s vteřinami –, celé, vlastní od–do), formát (**automaticky** podle
+  – 11. 12. 2026, oba dny včetně, všechny roky od narození, kdy jsou vteřiny –, celé, vlastní od–do), formát (**automaticky** podle
   toho, jak je natočená většina vteřin, jako v 1SE; jde přepnout na šířku / na výšku / čtverec), kvalita (Full HD / 720p),
-  datum, věk a jméno ve videu, se zvukem nebo bez, případně jen jedna vteřina na den. Video se skládá přímo v telefonu
+  co je ve videu (každé jde zapnout / vypnout: datum, věk, jméno, **popisky** – popisek vteřiny pod datem, dlouhý
+  se zalomí, nejvýš 3 řádky), se zvukem nebo bez, případně jen jedna vteřina na den. Video se skládá přímo v telefonu
   (rok vteřin trvá pár minut; obrazovka zůstane zapnutá), pak **Sdílet** (WhatsApp…) nebo **Stáhnout**.
   Vteřiny jiného poměru stran (na výšku v sestřihu na šířku) jsou celé na rozmazaném pozadí; zvuk se na střizích
   krátce roztmívá, ať necvaká. Stažené vteřiny si telefon pamatuje, takže další sestřih je stahuje znovu jen nové.
@@ -117,5 +119,10 @@ python3 -I tools/import_1se.py ~/Downloads/personal-data-….zip --url http://lo
 Skript vezme poslední dokončenou zálohu (= co je teď v 1SE), projekty založí podle 1SE (`source_id = 1se:<id>`),
 každou vteřinu převede ffmpeg na stejný formát, jaký dělá appka (MP4 H.264 + AAC, 30 snímků/s, otočení „zapečené“,
 delší strana max 1920 px, bez metadat), udělá náhled a nahraje ji přes API ke dni z 1SE (`source = 1se`,
-`source_id` = klíč 1SE). Spustit znovu jde kdykoli – co už v appce je, přeskočí. Nakonec porovná, že v appce je každá
+`source_id` = klíč 1SE). Spustit znovu jde kdykoli – co už v appce je, přeskočí.
+
+Popisky (`diary_text`) jsou v záloze všechny prázdné. Pár vteřin si 1SE uložilo poškozených (obraz kratší než
+vteřina, výjimečně jen jeden snímek) – převod pak drží poslední snímek. Když se najde původní celé video (poznat se dá
+podle `creation_time` ve videu = `media_created_at` z 1SE), vteřina se vystřihne znovu ze stejného místa jako v 1SE
+a nahradí poškozenou (ta jde do koše): `--original "Jméno:RRRR-MM-DD=cesta k videu"`. Nakonec porovná, že v appce je každá
 vteřina ze zálohy právě jednou a ke správnému dni. Na produkci se nepřevádí znovu – přenesou se lokální data.
