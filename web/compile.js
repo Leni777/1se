@@ -45,6 +45,12 @@ function presets(td, p) {
 
 let job = null;  // probíhající sestřih (přežije překreslení stránky)
 
+/** Popisek vteřiny v sestřihu: den z kalendáře (ke kterému je vteřina přidaná, ne kdy bylo video natočené), věk, jméno. */
+export function clipLabel(c, p, opt) {
+  const second = [opt.name ? p.name : null, opt.age && p.birth_date ? ageText(p.birth_date, c.day) : null].filter(Boolean).join(' · ');
+  return [opt.date ? fmtDate(c.day, true) : null, second || null].filter(Boolean);
+}
+
 export async function viewCompile([id], { setCleanup, quiet }) {
   if (!quiet || !projectById(id)) await loadBootstrap();
   const p = projectById(id);
@@ -192,7 +198,7 @@ export async function viewCompile([id], { setCleanup, quiet }) {
     const input = list.map((c) => ({
       url: new URL(clipUrl(c.id), location.href).href,
       duration: c.duration,
-      label: [opt.date ? fmtDate(c.day, true) : null, [opt.name ? p.name : null, opt.age && p.birth_date ? ageText(p.birth_date, c.day) : null].filter(Boolean).join(' · ') || null].filter(Boolean),
+      label: clipLabel(c, p, opt),
     }));
     const ac = new AbortController();
     const bar = h('div', { class: 'bar' }, h('span'));

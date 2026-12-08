@@ -92,7 +92,8 @@ await step('vteřina z videa natočeného na výšku: den = dnes (ne den natoče
   await p.waitForSelector('dialog[open] .editor form', { timeout: 20000 });
   await p.waitForSelector('.daychips .chip[aria-pressed=true]');
   expect(await p.inputValue('input[name=day]') === TODAY, 'den má být dnešek: ' + await p.inputValue('input[name=day]'));
-  expect((await p.textContent('.editor .hint')).includes('Video je natočené 28. 11. 2026'), await p.textContent('.editor .hint'));
+  const editorText = await p.textContent('dialog .editor');
+  expect(!/natočen|28\. 11\./.test(editorText), 'datum natočení se nemá ukazovat: ' + editorText);
   expect((await p.textContent('.daychips .chip[aria-pressed=true]')).startsWith('Dnes'), 'vybraný Dnes');
   await p.waitForFunction(() => document.querySelectorAll('.strip .frame').length >= 5, null, { timeout: 15000 });
   await p.screenshot({ path: SHOTS + 'pc-editor.png' });
@@ -101,6 +102,7 @@ await step('vteřina z videa natočeného na výšku: den = dnes (ne den natoče
   expect(await toastHas(p, 'Vteřina uložena'), 'oznámení');
   await p.waitForSelector(`.day[data-day="${TODAY}"].has img`);
   const { clips } = await apiCall(p, 'GET', `/api/clips?project=${PID}`);
+  expect(clips[0].taken_at === null, 'čas natočení se neukládá');
   expect(clips.length === 1 && clips[0].day === TODAY && clips[0].width === 360 && clips[0].height === 640 && Math.abs(clips[0].duration - 1) < 0.05 && clips[0].thumb, JSON.stringify(clips));
 });
 
@@ -248,6 +250,15 @@ await step('sestřih celého projektu: Full HD, datum, věk, zvuk (H.264 + AAC)'
   expect(a && a.codec_name === 'aac', 'zvuk AAC: ' + JSON.stringify(info));
   expect(Math.abs(Number(info.format.duration) - 6) < 0.1, 'délka ' + info.format.duration);
   await p.screenshot({ path: SHOTS + 'pc-sestrih-hotovo.png' });
+});
+
+await step('popisek v sestřihu = den z kalendáře, ne den natočení', async () => {
+  const label = await p.evaluate(async (td) => {
+    const { clipLabel } = await import('./compile.js');
+    return clipLabel({ day: td, taken_at: '2026-11-28T15:30:00Z' }, { name: 'Anička', birth_date: '2023-05-10' }, { date: true, age: false, name: true });
+  }, TODAY);
+  const [y, mo, d] = TODAY.split('-').map(Number);
+  expect(label[0] === `${d}. ${mo}. ${y}` && label[1] === 'Anička', JSON.stringify(label));
 });
 
 await step('sestřih na výšku 720p bez zvuku, jen tento měsíc', async () => {

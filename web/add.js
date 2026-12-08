@@ -1,6 +1,7 @@
 // Přidání vteřiny: výběr videa (nebo fotky) z telefonu, posuvníkem vybrat, kterou vteřinu vzít, den a poznámka.
-// Den = kdy se vteřina přidává (ne kdy bylo video natočené): dnes, a když už dnes vteřina je (natočila dvě, protože
-// den předtím zapomněla), nabídne se poslední den, kterému vteřina chybí – každé video ke svému dni.
+// Den = kdy se vteřina přidává, ne kdy bylo video natočené (to se nikde neukazuje ani neukládá – jako v 1SE): dnes,
+// a když už dnes vteřina je (natočila dvě, protože den předtím zapomněla), nabídne se poslední den, kterému vteřina
+// chybí – každé video ke svému dni.
 // Vteřina se vystřihne v prohlížeči (media.js) a na server jde jen ona (1–3 MB) s náhledem.
 import { LS, addDays, api, apiUpload, apiUrl, closeSheet, errorToast, fmtDate, h, icon, localToday, openSheet, plural, relDay, sheetHead, state, today, toast } from './lib.js';
 import { refreshView } from './ui.js';
@@ -34,9 +35,6 @@ export function defaultDay(taken, td) {
   return td;
 }
 
-/** Datum (místní) z Date. */
-const dayOf = (d) => (d instanceof Date && !Number.isNaN(+d) ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` : null);
-const timeOf = (d) => `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`;
 /** 3.2 → „0:03,2“ */
 const tstr = (s) => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, '0').replace('.', ',')}`;
 
@@ -224,8 +222,6 @@ function editor(file, { projectId, day, replace, index, total, book = dayBook() 
       const fixedDay = replace?.day || day || null;
       let dayTouched = false;
       const dayInput = h('input', { type: 'date', name: 'day', 'aria-label': 'Den', value: fixedDay || today(), max: localToday() > today() ? localToday() : today(), required: true });
-      const takenDay = dayOf(info.taken);
-      const takenNote = info.taken && (info.takenFromVideo || isImg) ? `${isImg ? 'Fotka je' : 'Video je natočené'} ${fmtDate(takenDay, true)} v ${timeOf(info.taken)}.` : '';
       const dayHint = h('span', { class: 'hint small muted' });
       const dayChips = h('div', { class: 'chips wrap daychips', role: 'group', 'aria-label': 'Rychlý výběr dne' });
       const pname = () => state.projects.find((p) => p.id === pid)?.name || '';
@@ -235,7 +231,7 @@ function editor(file, { projectId, day, replace, index, total, book = dayBook() 
         for (const b of dayChips.children) b.setAttribute('aria-pressed', String(b.dataset.day === d));
       };
       async function suggestDay() {
-        if (fixedDay) { dayHint.textContent = takenNote; return; }
+        if (fixedDay) return;
         const forPid = pid;
         const taken = await book.load(forPid);
         if (forPid !== pid || done) return;
@@ -249,7 +245,7 @@ function editor(file, { projectId, day, replace, index, total, book = dayBook() 
           type: 'button', class: 'chip', 'data-day': d, 'aria-pressed': String(d === dayInput.value),
           onclick: () => setDay(d, true),
         }, relDay(d), d === td && taken.has(td) ? h('span', { class: 'small muted' }, '· už má') : null)));
-        dayHint.textContent = [def !== td && !dayTouched ? `Dnes už ${pname()} vteřinu má – dávám ji k poslednímu dni, kterému chybí.` : '', takenNote].filter(Boolean).join(' ');
+        dayHint.textContent = def !== td && !dayTouched ? `Dnes už ${pname()} vteřinu má – dávám ji k poslednímu dni, kterému chybí.` : '';
       }
       const note = h('input', { type: 'text', name: 'note', maxlength: 500, placeholder: 'Co se ten den dělo (nepovinné)', value: replace?.note || '' });
 
@@ -287,7 +283,6 @@ function editor(file, { projectId, day, replace, index, total, book = dayBook() 
             fd.append('width', String(clip.width));
             fd.append('height', String(clip.height));
             fd.append('note', note.value.trim());
-            if (info.taken) fd.append('taken_at', info.taken.toISOString());
             if (replace) fd.append('replace', String(replace.id));
             fd.append('video', clip.blob, 'vterina.mp4');
             if (clip.thumb) fd.append('thumb', clip.thumb, 'nahled.jpg');
@@ -323,7 +318,7 @@ function editor(file, { projectId, day, replace, index, total, book = dayBook() 
       status, err,
       h('div', { class: 'actions sticky-bottom' }, saveBtn, skipBtn, cancelBtn));
       body.replaceChildren(form);
-      dayInput.addEventListener('change', () => { setDay(dayInput.value, true); dayHint.textContent = takenNote; });
+      dayInput.addEventListener('change', () => { setDay(dayInput.value, true); dayHint.textContent = ''; });
       suggestDay();
       placeWindow();
     }

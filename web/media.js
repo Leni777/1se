@@ -67,15 +67,14 @@ function fitSize(w, h, max) {
 const isImage = (file) => /^image\//.test(file.type) || /\.(jpe?g|png|webp|heic|gif)$/i.test(file.name || '');
 
 /**
- * Co je ve vybraném souboru: délka, rozměr, kdy byl natočený (z videa, jinak datum souboru).
- * Fotka = vteřina ze statického obrázku.
+ * Co je ve vybraném souboru: délka, rozměr, zvuk. Kdy bylo video natočené, se nečte – vteřina patří ke dni,
+ * ke kterému ji Lenka přidá (jako v 1SE). Fotka = vteřina ze statického obrázku.
  */
 export async function probe(file) {
-  const fileDate = file.lastModified ? new Date(file.lastModified) : null;
   if (isImage(file)) {
     const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' }).catch(() => null);
     if (!bmp) throw new Error('Tenhle obrázek prohlížeč neumí otevřít');
-    const r = { kind: 'image', duration: 0, start: 0, width: bmp.width, height: bmp.height, taken: fileDate, hasAudio: false };
+    const r = { kind: 'image', duration: 0, start: 0, width: bmp.width, height: bmp.height, hasAudio: false };
     bmp.close();
     return r;
   }
@@ -86,14 +85,7 @@ export async function probe(file) {
     if (!(await vt.canDecode())) throw new Error(`Tohle video prohlížeč neumí přehrát (formát ${vt.codec || 'neznámý'})`);
     const [width, height, duration, start, at] = await Promise.all([vt.getDisplayWidth(), vt.getDisplayHeight(), input.computeDuration(),
       input.getFirstTimestamp(), input.getPrimaryAudioTrack().catch(() => null)]);
-    let taken = null;
-    try {
-      const tags = await input.getMetadataTags();
-      taken = tags.creationTime || tags.date || null;
-    } catch { /* bez metadat */ }
-    // nesmyslná data (rok 1904/1970 z prázdné hlavičky, budoucnost) nebrat
-    if (!(taken instanceof Date) || Number.isNaN(+taken) || taken.getFullYear() < 2001 || +taken > Date.now() + 86400000) taken = null;
-    return { kind: 'video', duration: Math.max(0, duration - Math.max(0, start)), start: Math.max(0, start), width, height, taken: taken || fileDate, takenFromVideo: !!taken, hasAudio: !!at };
+    return { kind: 'video', duration: Math.max(0, duration - Math.max(0, start)), start: Math.max(0, start), width, height, hasAudio: !!at };
   } finally {
     input.dispose();
   }

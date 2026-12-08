@@ -29,7 +29,8 @@ Bude na **https://app.makuderovi.cz/1se/**. Tabulky v databázi mají předponu 
   a jindy natočí dvě – každé má patřit k jinému dni). Výchozí je dnes; když už dnes dítě vteřinu má, nabídne se poslední
   den, kterému chybí (nejvýš 60 dní zpět; při víc videích najednou se počítají i právě uložená). Nad polem s datem je
   rychlá volba: Dnes („už má“) a poslední tři dny bez vteřiny. Při klepnutí na den v kalendáři nebo při nahrazení je den
-  daný. Kdy bylo video natočené, je jen pro informaci pod datem.
+  daný. Kdy bylo video natočené, appka vůbec nečte ani neukazuje – v kalendáři, v přehrávání i v sestřihu je vždy den,
+  ke kterému vteřinu přidám (jako v 1SE).
 - **Stříhání běží v telefonu** (WebCodecs, knihovna Mediabunny): vybraný úsek se převede na MP4 (H.264 + AAC, delší
   strana max 1920 px, 30 snímků/s, otočení telefonu „zapečené“ do obrazu) a na server jde jen ta vteřina (obvykle
   0,2–2 MB) s náhledem. Celé původní video se nikam nenahrává.
@@ -70,7 +71,7 @@ tools/dev.sh down
 
 ### Jak to je uvnitř
 
-- `web/media.js` – všechno kolem videa: rozbor souboru (délka, rozměr, kdy natočeno), pás snímků, vystřižení vteřiny
+- `web/media.js` – všechno kolem videa: rozbor souboru (délka, rozměr, zvuk), pás snímků, vystřižení vteřiny
   (`makeClip`), fotka → statické video, stahování vteřin s mezipamětí (Cache API) a sestřih (`compile`: snímky přes
   canvas s popiskem, zvuk přes OfflineAudioContext přesně na délku vteřiny, výstup do souboru v úložišti prohlížeče).
 - `web/add.js` editor nové vteřiny, `web/project.js` kalendář a detail, `web/compile.js` sestřih, `web/home.js`
