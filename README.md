@@ -94,9 +94,13 @@ tools/dev.sh down
    tajný klíč a token plánovače vygeneruje).
 3. **Nahrání**: `tools/deploy.json` (převzít z jiné appky, `remote_dir` = `/www/subdom/app/1se`), pak
    `python3 tools/deploy.py`. Složka `data/` se nenahrává ani nepřepisuje.
-4. **Plánovač připomínek**: cron na WEDOS 1× za hodinu (víc není potřeba – připomínka je jednou denně):
+4. **Plánovač připomínek**: cron-job.org (nebo cron na WEDOS) 1× za hodinu (víc není potřeba – připomínka je jednou denně):
    `https://app.makuderovi.cz/1se/server/index.php?r=/api/cron&token=<cron_token>` (token je v `env.prod.json`).
-5. Na telefonu otevřít adresu, přihlásit se, *Přidat na plochu* a v *Nastavení* zapnout připomínky.
+5. **Přenos lokálních dat** (jen při prvním nasazení): SQL pro phpMyAdmin = `schema.sql` + řádky projektů a vteřin
+   mimo koš (`mysqldump --no-create-info --compact --complete-insert …` z `onese_db`, jen `INSERT`, ověřit v MariaDB
+   10.6) → `tools/out/1se-nasazeni.sql`; videa a náhledy `python3 tools/upload_data.py` (FTP do `data/`, co už na
+   serveru je, přeskočí, nakonec porovná velikosti). 9. 12. 2026: 2 projekty, 3050 vteřin, 6100 souborů, 3,1 GB.
+6. Na telefonu otevřít adresu, přihlásit se, *Přidat na plochu* a v *Nastavení* zapnout připomínky.
 
 Každá další hotová změna: testy → commit a push → `tools/deploy.py` → ověřit na produkci (bez ptaní, kromě změn databáze).
 
