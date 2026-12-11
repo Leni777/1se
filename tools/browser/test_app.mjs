@@ -4,7 +4,7 @@
 // Snímky obrazovky se ukládají do tools/browser/shots/ (nejsou v gitu).
 import { chromium } from 'playwright';
 import { execFileSync } from 'child_process';
-import { mkdirSync, readFileSync } from 'fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'fs';
 
 const base = process.argv[2] || 'http://localhost:8801';
 const SHOTS = new URL('./shots/', import.meta.url).pathname;
@@ -212,6 +212,39 @@ await step('prázdný den v kalendáři → přehled vybraných podle dne natoč
   await p.click('text=Uložit vteřinu');
   await sheetClosed(p);
   await p.waitForSelector('.day[data-day="2026-11-10"].has img');
+});
+
+await step('výběr ze složky po dnech (jako v 1SE): den z kalendáře nahoře, skryté a jiné soubory vynechané', async () => {
+  // složka jako Fotoaparát v telefonu: datum v názvu souboru
+  const dir = mkdtempSync('/tmp/1se-camera-') + '/Camera';
+  mkdirSync(dir + '/.thumbnails', { recursive: true });
+  copyFileSync(FIX + 'portrait.mp4', dir + '/VID_20261112_101500.mp4');
+  copyFileSync(FIX + 'landscape.webm', dir + '/VID_20261112_183000.webm');
+  copyFileSync(FIX + 'silent.webm', dir + '/VID_20261111_090000.webm');
+  copyFileSync(FIX + 'photo.jpg', dir + '/IMG_20261112_120000.jpg');
+  copyFileSync(FIX + 'photo.jpg', dir + '/.thumbnails/123.jpg');
+  copyFileSync(FIX + 'portrait.mp4', dir + '/.trashed-1765000000-VID_20261112_100000.mp4');
+  writeFileSync(dir + '/poznamky.txt', 'x');
+  await gotoView(p, `#/p/${PID}/2026-11`);
+  await p.check('label.toggle:has-text("po dnech") input');
+  const [fc] = await Promise.all([p.waitForEvent('filechooser'), p.click('.day[data-day="2026-11-12"]')]);
+  await fc.setFiles(dir);
+  await p.waitForSelector('dialog[open] h2:has-text("Videa po dnech")', { timeout: 20000 });
+  const secs = await p.$$eval('.pick-day', (els) => els.map((e) => [e.dataset.day, e.querySelectorAll('.pick-tile').length]));
+  expect(JSON.stringify(secs) === JSON.stringify([['2026-11-12', 3], ['2026-11-11', 1]]), JSON.stringify(secs));
+  expect(await p.locator('.pick-tile[aria-pressed=true]').count() === 0, 'víc souborů z toho dne → vybere sama');
+  const times = await p.$$eval('.pick-day.target .pick-meta', (els) => els.map((e) => e.textContent));
+  expect(times[0].startsWith('18:30') && times[1].startsWith('12:00') && times[2].startsWith('10:15'), JSON.stringify(times));
+  await p.waitForFunction(() => document.querySelectorAll('.pick-thumb canvas').length === 4, null, { timeout: 15000 });
+  await p.click('.pick-day.target .pick-tile >> nth=0');
+  await p.click('dialog button:has-text("Pokračovat (1)")');
+  await p.waitForSelector('dialog[open] .editor form', { timeout: 20000 });
+  expect(await p.inputValue('input[name=day]') === '2026-11-12', 'den z kalendáře');
+  const taken = await p.textContent('dialog .editor .taken');
+  expect(taken.includes('12. 11.') && taken.includes('18:30') && !taken.includes('jiný den'), taken);
+  await p.click('dialog button:has-text("Zrušit")');
+  await sheetClosed(p);
+  await p.uncheck('label.toggle:has-text("po dnech") input');
 });
 
 await step('nahrazení vteřiny jiným videem', async () => {
@@ -436,6 +469,33 @@ await step('telefon: přehled vybraných souborů, jen videa', async () => {
   await sheetClosed(m);
   await m.uncheck('label.toggle:has-text("jen videa") input');
   expect(await m.evaluate(() => localStorage.getItem('1se:onlyVideos')) === 'false', 'volba se pamatuje');
+});
+
+await step('telefon: velká složka (2000 souborů) – dny se dokreslují při posouvání', async () => {
+  const dir = mkdtempSync('/tmp/1se-camera-big-') + '/Camera';
+  mkdirSync(dir, { recursive: true });
+  const v = readFileSync(FIX + 'portrait.mp4');
+  for (let i = 0; i < 2000; i++) {  // 2 videa denně, 1000 dní dozadu
+    const d = new Date(Date.UTC(2026, 11, 10) - Math.floor(i / 2) * 86400000);
+    const ymd = d.toISOString().slice(0, 10).replaceAll('-', '');
+    writeFileSync(`${dir}/VID_${ymd}_${i % 2 ? '18' : '09'}0000.mp4`, v);
+  }
+  await gotoView(m, `#/p/${PID}`);
+  await m.check('label.toggle:has-text("po dnech") input');
+  const t0 = Date.now();
+  const [fc] = await Promise.all([m.waitForEvent('filechooser'), m.click('text=Přidat vteřinu')]);
+  await fc.setFiles(dir);
+  await m.waitForSelector('dialog[open] .pick-day', { timeout: 30000 });
+  const first = await m.locator('.pick-day').count();
+  expect(first > 10 && first < 100, 'nejdřív jen část dní: ' + first);
+  expect(await m.locator('.pick-thumb canvas').count() < 40, 'náhledy jen viditelných');
+  await m.evaluate(() => { const d = document.getElementById('sheet'); d.scrollTop = d.scrollHeight; });
+  await m.waitForFunction((n) => document.querySelectorAll('.pick-day').length > n, first, { timeout: 10000 });
+  expect(await noOverflow(m), 'vodorovné přetečení');
+  console.log(`     (2000 souborů: první dny za ${Date.now() - t0} ms)`);
+  await m.click('dialog button:has-text("Zrušit")');
+  await sheetClosed(m);
+  await m.uncheck('label.toggle:has-text("po dnech") input');
 });
 
 await step('telefon: sestřih', async () => {

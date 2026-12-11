@@ -4,7 +4,7 @@ import {
   openSheet, plural, projectById, relDay, sheetHead, state, toast,
 } from './lib.js';
 import { actionSheet, deleteWithUndo, formSheet, refreshView } from './ui.js';
-import { addClips, onlyVideosToggle } from './add.js';
+import { addClips, byDaysToggle, onlyVideosToggle } from './add.js';
 
 export const clipUrl = (id) => apiUrl(`/api/clips/${id}/video`);
 export const thumbUrl = (id) => apiUrl(`/api/clips/${id}/thumb`);
@@ -108,7 +108,7 @@ export async function viewProject([id, month], { quiet }) {
         clips.length ? h('button', { type: 'button', class: 'btn small', onclick: () => playSheet(clips, p, monthName(m)) }, icon('play'), 'Přehrát měsíc') : null)),
     h('div', { class: 'actions center' },
       h('button', { type: 'button', class: 'btn primary big', onclick: () => addClips({ projectId: p.id }) }, icon('plus'), 'Přidat vteřinu')),
-    h('div', { class: 'center-row' }, onlyVideosToggle('small')),
+    h('div', { class: 'center-col' }, onlyVideosToggle('small'), byDaysToggle('small', false)),
   ];
 }
 

@@ -15,10 +15,25 @@ const media = () => import('./media.js');
 
 /** Ve výběru souborů jen videa (bez fotek) – nastavení v tomto prohlížeči. */
 export const onlyVideos = () => !!LS.get('onlyVideos', false);
-export function onlyVideosToggle(cls = '') {
-  const cb = h('input', { type: 'checkbox', name: 'onlyVideos', checked: onlyVideos(), onchange: () => LS.set('onlyVideos', cb.checked) });
-  return h('label', { class: `toggle ${cls}`.trim() }, cb, h('span', null, 'Vybírat jen videa (bez fotek)'));
+/** Výběr ze složky (Fotoaparát) a videa po dnech s datem přímo v appce, jako v 1SE – nastavení v tomto prohlížeči. */
+export const byDays = () => !!LS.get('byDays', false) && 'webkitdirectory' in HTMLInputElement.prototype;
+const toggle = (key, label, hint, cls) => {
+  const cb = h('input', { type: 'checkbox', name: key, checked: !!LS.get(key, false), onchange: () => LS.set(key, cb.checked) });
+  return h('label', { class: `toggle ${cls}`.trim() }, cb, h('span', null, label, hint ? h('span', { class: 'small muted block' }, hint) : null));
+};
+export function onlyVideosToggle(cls = '') { return toggle('onlyVideos', 'Vybírat jen videa (bez fotek)', null, cls); }
+export function byDaysToggle(cls = '', hint = true) {
+  if (!('webkitdirectory' in HTMLInputElement.prototype)) return null;
+  return toggle('byDays', 'Vybírat ze složky po dnech (jako v 1SE)',
+    hint ? 'Telefon se zeptá na složku s videi (Fotoaparát / Camera) a appka je ukáže po dnech s datem. Nic se nenahrává – jen vteřina, kterou uložíš.' : null, cls);
 }
+
+const VIDEO_EXT = /\.(mp4|mov|3gp|webm|mkv|m4v)$/i;
+const IMAGE_EXT = /\.(jpe?g|png|webp|heic|heif)$/i;
+const isVideoFile = (f) => /^video\//.test(f.type) || VIDEO_EXT.test(f.name);
+const isImageFile = (f) => /^image\//.test(f.type) || IMAGE_EXT.test(f.name);
+/** Skryté soubory a složky (.thumbnails, .trashed-…) ve vybrané složce vynechat. */
+const hiddenFile = (f) => (f.webkitRelativePath || f.name).split('/').some((x) => x.startsWith('.'));
 
 /** Místní den (RRRR-MM-DD) z Date. */
 const dayOf = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -61,21 +76,28 @@ const tstr = (s) => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, '0'
  */
 export function addClips({ projectId = null, day = null, replace = null } = {}) {
   if (!state.projects.length) { toast('Nejdřív založ projekt'); return; }
-  const picker = document.getElementById('picker');
+  const folder = byDays();
+  const picker = document.getElementById(folder ? 'folderpicker' : 'picker');
   picker.value = '';
-  picker.multiple = !replace;
-  picker.accept = onlyVideos() ? 'video/*' : 'video/*,image/*';
+  if (!folder) {
+    picker.multiple = !replace;
+    picker.accept = onlyVideos() ? 'video/*' : 'video/*,image/*';
+  }
   picker.onchange = async () => {
-    const files = [...picker.files];
+    let files = [...picker.files];
     picker.value = '';
-    if (!files.length) return;
-    if (files.length > 1) openSheet(h('div', null, sheetHead('Vybrané soubory'), h('p', { class: 'muted' }, 'Načítám…')), { wide: true, label: 'Vybrané soubory' });
+    if (folder) files = files.filter((f) => !hiddenFile(f) && (isVideoFile(f) || (!onlyVideos() && isImageFile(f))));
+    if (!files.length) { if (folder) toast('Ve vybrané složce nejsou žádná videa'); return; }
+    const loading = folder ? 'Videa po dnech' : 'Vybrané soubory';
+    if (files.length > 1 || folder) openSheet(h('div', null, sheetHead(loading), h('p', { class: 'muted' }, 'Načítám…')), { wide: true, label: loading });
     const M = await media();
-    const items = await Promise.all(files.map(async (file) => ({ file, taken: await M.takenAt(file).catch(() => null) })));
+    // ze složky jich můžou být tisíce → datum jen z názvu souboru / data souboru; jinak i z videa a EXIF
+    const items = folder ? files.map((file) => ({ file, taken: M.quickTaken(file) }))
+      : await Promise.all(files.map(async (file) => ({ file, taken: await M.takenAt(file).catch(() => null) })));
     const when = (it) => (it.taken ? +it.taken.date : it.file.lastModified || 0);
     items.sort((a, b) => when(a) - when(b));
-    const chosen = items.length > 1
-      ? await chooser(items, { fixedDay: replace?.day || day || null, again: () => addClips({ projectId, day, replace }) })
+    const chosen = items.length > 1 || folder
+      ? await chooser(items, { fixedDay: replace?.day || day || null, gallery: folder, single: !!replace, again: () => addClips({ projectId, day, replace }) })
       : items;
     if (chosen?.length) runQueue(chosen, { projectId, day, replace, book: dayBook() });
   };
@@ -83,69 +105,117 @@ export function addClips({ projectId = null, day = null, replace = null } = {}) 
 }
 
 /**
- * Přehled vybraných souborů seřazený podle dne natočení: soubory z dne, ke kterému se přidává (fixedDay), nahoře
- * a vybrané; jinak vybrané všechny. Vrací vybrané položky, nebo null.
+ * Přehled souborů po dnech natočení (náhled, čas, délka). Den, ke kterému se přidává (fixedDay), je nahoře a jeho
+ * soubory vybrané. gallery = celá složka (tisíce souborů): nic dalšího předem vybraného, dny a náhledy se kreslí
+ * postupně při posouvání. single = jen jeden soubor (nahrazení). Vrací vybrané položky, nebo null.
  */
-function chooser(items, { fixedDay, again }) {
+function chooser(items, { fixedDay, gallery = false, single = false, again }) {
   return new Promise((resolve) => {
     let done = false;
-    const finish = (r) => { if (!done) { done = true; resolve(r); } };
-    const sel = new Set(items.filter((it) => !fixedDay || (it.taken && dayOf(it.taken.date) === fixedDay)));
+    const observers = [];
+    const finish = (r) => { if (!done) { done = true; observers.forEach((o) => o.disconnect()); resolve(r); } };
     const groups = new Map();
     for (const it of items) {
       const k = it.taken ? dayOf(it.taken.date) : '';
       if (!groups.has(k)) groups.set(k, []);
       groups.get(k).push(it);
     }
+    for (const g of groups.values()) g.reverse();  // v rámci dne nejnovější první (jako v galerii)
     const keys = [...groups.keys()].sort((a, b) => (a === fixedDay ? -1 : b === fixedDay ? 1 : !a ? 1 : !b ? -1 : b.localeCompare(a)));
+    const fromDay = fixedDay ? (groups.get(fixedDay) || []) : [];
+    // vybrané předem: soubory z daného dne (z celé složky jen když je ten den jediný – jinak vybere sama), bez dne všechny
+    const sel = new Set(fixedDay ? (gallery && fromDay.length > 1 ? [] : fromDay) : gallery ? [] : items);
+    if (single && sel.size > 1) { const first = [...sel][0]; sel.clear(); sel.add(first); }
+
     const goBtn = h('button', { type: 'button', class: 'btn primary big', onclick: () => finish(items.filter((it) => sel.has(it))) });
     const update = () => {
       goBtn.disabled = !sel.size;
-      goBtn.replaceChildren(icon('check'), sel.size ? `Pokračovat (${sel.size})` : 'Vyber, co použít');
+      goBtn.replaceChildren(icon('check'), sel.size ? (single ? 'Použít' : `Pokračovat (${sel.size})`) : gallery ? 'Klepnutím vyber video' : 'Vyber, co použít');
     };
-    const tiles = [];
-    const tile = (it) => {
-      const kind = h('span', { class: 'pick-kind' }, /^image\//.test(it.file.type) ? 'fotka' : '');
-      const b = h('button', {
-        type: 'button', class: 'pick-tile', 'aria-pressed': String(sel.has(it)),
-        'aria-label': `${it.file.name || 'soubor'}${it.taken ? `, ${takenText(it.taken)}` : ''}`,
-        onclick: () => {
-          if (sel.has(it)) sel.delete(it); else sel.add(it);
-          b.setAttribute('aria-pressed', String(sel.has(it)));
-          update();
-        },
-      }, h('span', { class: 'pick-thumb' }, icon(/^image\//.test(it.file.type) ? 'eye' : 'video')), h('span', { class: 'pick-check' }, icon('check')),
-      h('span', { class: 'pick-meta' }, h('span', null, it.taken?.time ? timeOf(it.taken.date) : ''), kind));
-      tiles.push({ it, b, kind });
-      return b;
-    };
-    const fromDay = fixedDay ? (groups.get(fixedDay) || []).length : 0;
-    const root = h('div', { class: 'chooser' },
-      sheetHead(`Vybráno ${items.length} ${plural(items.length, 'soubor', 'soubory', 'souborů')}`),
-      h('p', { class: 'small secondary' }, fixedDay
-        ? (fromDay ? `Přidáváš ke dni ${fmtDayLong(fixedDay)} – ${fromDay === 1 ? 'soubor' : 'soubory'} z toho dne ${fromDay === 1 ? 'je vybraný' : 'jsou vybrané'} nahoře.`
-          : `Žádný z vybraných souborů není ze dne ${fmtDayLong(fixedDay)}. Vyber, který použít, nebo vyber jiné soubory.`)
-        : 'Seřazené podle dne, kdy byly natočené. Klepnutím vybereš, které použít.'),
-      keys.map((k) => h('section', { class: `pick-day${k && k === fixedDay ? ' target' : ''}` },
-        h('h3', null, k ? relDay(k) : 'Bez data', k && k === fixedDay ? h('span', { class: 'badge' }, 'den vteřiny') : null),
-        h('div', { class: 'pick-grid' }, groups.get(k).map(tile)))),
-      h('div', { class: 'actions sticky-bottom' }, goBtn,
-        h('button', { type: 'button', class: 'btn', onclick: () => { finish(null); closeSheet(); again(); } }, 'Vybrat jiné'),
-        h('button', { type: 'button', class: 'btn', onclick: () => { finish(null); closeSheet(); } }, 'Zrušit')));
-    update();
-    openSheet(root, { wide: true, label: 'Vybrané soubory', onDismiss: () => { finish(null); return true; } });
-    // náhledy postupně (dekódování jednoho snímku z každého videa)
-    (async () => {
+    const tiles = new Map();  // položka → dlaždice
+    // náhledy: jen pro dlaždice, které jsou vidět, jeden po druhém
+    const queue = [];
+    let pumping = false;
+    const pump = async () => {
+      if (pumping) return;
+      pumping = true;
       const M = await media();
-      for (const { it, b, kind } of tiles) {
-        if (done || !root.isConnected) return;
+      while (queue.length && !done && root.isConnected) {
+        const { it, b, kind } = queue.shift();
         try {
           const t = await M.thumbnail(it.file, 240);
           if (t.canvas) b.querySelector('.pick-thumb').replaceChildren(t.canvas);
           if (t.duration) kind.textContent = clock(t.duration);
         } catch { /* náhled nejde – zůstane ikona */ }
       }
-    })();
+      pumping = false;
+    };
+    const seen = new IntersectionObserver((entries) => {
+      for (const e of entries) {
+        if (!e.isIntersecting) continue;
+        seen.unobserve(e.target);
+        queue.push(e.target._pick);
+      }
+      pump();
+    }, { rootMargin: '200px' });
+    observers.push(seen);
+    const tile = (it) => {
+      const img = isImageFile(it.file);
+      const kind = h('span', { class: 'pick-kind' }, img ? 'fotka' : '');
+      const b = h('button', {
+        type: 'button', class: 'pick-tile', 'aria-pressed': String(sel.has(it)),
+        'aria-label': `${it.file.name || 'soubor'}${it.taken ? `, ${takenText(it.taken)}` : ''}`,
+        onclick: () => {
+          if (sel.has(it)) sel.delete(it);
+          else {
+            if (single) { for (const x of sel) tiles.get(x)?.setAttribute('aria-pressed', 'false'); sel.clear(); }
+            sel.add(it);
+          }
+          b.setAttribute('aria-pressed', String(sel.has(it)));
+          update();
+        },
+      }, h('span', { class: 'pick-thumb' }, icon(img ? 'eye' : 'video')), h('span', { class: 'pick-check' }, icon('check')),
+      h('span', { class: 'pick-meta' }, h('span', null, it.taken?.time ? timeOf(it.taken.date) : ''), kind));
+      b._pick = { it, b, kind };
+      tiles.set(it, b);
+      seen.observe(b);
+      return b;
+    };
+    const daySection = (k) => h('section', { class: `pick-day${k && k === fixedDay ? ' target' : ''}`, 'data-day': k || null },
+      h('h3', null, k ? relDay(k) : 'Bez data', k && k === fixedDay ? h('span', { class: 'badge' }, 'den vteřiny') : null),
+      h('div', { class: 'pick-grid' }, groups.get(k).map(tile)));
+
+    // dny se kreslí po dávkách (složka může mít tisíce souborů)
+    const list = h('div', { class: 'pick-days' });
+    const more = h('p', { class: 'small muted center pick-more' }, 'Načítám starší…');
+    let next = 0;
+    const renderMore = () => {
+      let n = 0;
+      while (next < keys.length && (n < 90 || !gallery)) { const k = keys[next++]; n += groups.get(k).length; list.append(daySection(k)); }
+      more.hidden = next >= keys.length;
+    };
+    const moreObs = new IntersectionObserver((e) => { if (e.some((x) => x.isIntersecting) && next < keys.length) renderMore(); }, { rootMargin: '400px' });
+    observers.push(moreObs);
+
+    const vid = gallery && onlyVideos();
+    const picked = fromDay.length === 1 ? (vid ? 'video z toho dne je vybrané' : 'soubor z toho dne je vybraný')
+      : (vid ? 'videa z toho dne jsou vybraná' : 'soubory z toho dne jsou vybrané');
+    const hint = fixedDay
+      ? (fromDay.length
+        ? `Přidáváš ke dni ${fmtDayLong(fixedDay)} – ${picked} nahoře.`
+        : `Ze dne ${fmtDayLong(fixedDay)} tu nic není. ${gallery ? 'Vyber video z jiného dne, nebo jinou složku.' : 'Vyber, který použít, nebo vyber jiné soubory.'}`)
+      : gallery ? 'Seřazené po dnech, nejnovější nahoře. Klepnutím vybereš video (i víc najednou).' : 'Seřazené podle dne, kdy byly natočené. Klepnutím vybereš, které použít.';
+    const root = h('div', { class: 'chooser' },
+      sheetHead(gallery ? 'Videa po dnech' : `Vybráno ${items.length} ${plural(items.length, 'soubor', 'soubory', 'souborů')}`),
+      h('p', { class: 'small secondary' }, hint),
+      list, more,
+      h('div', { class: 'actions sticky-bottom' }, goBtn,
+        h('button', { type: 'button', class: 'btn', onclick: () => { finish(null); closeSheet(); again(); } }, gallery ? 'Jiná složka' : 'Vybrat jiné'),
+        h('button', { type: 'button', class: 'btn', onclick: () => { finish(null); closeSheet(); } }, 'Zrušit')));
+    renderMore();
+    update();
+    openSheet(root, { wide: true, label: gallery ? 'Videa po dnech' : 'Vybrané soubory', onDismiss: () => { finish(null); return true; } });
+    moreObs.observe(more);
   });
 }
 

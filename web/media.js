@@ -146,6 +146,14 @@ export function nameDate(name) {
   return w ? new Date(+w[1], +w[2] - 1, +w[3], 12) : null;
 }
 
+/** Rychle, bez čtení souboru (pro celou složku): z názvu souboru, jinak datum souboru. { date, time } | null */
+export function quickTaken(file) {
+  const n = nameDate(file.name);
+  if (plausible(n)) return { date: n, time: !/-WA\d/.test(file.name) };
+  const d = file.lastModified ? new Date(file.lastModified) : null;
+  return plausible(d) ? { date: d, time: true } : null;
+}
+
 /** Kdy byl soubor natočený / vyfocený: z videa, z EXIF fotky, z názvu souboru, nakonec datum souboru. { date, time } | null */
 export async function takenAt(file) {
   let d = null, time = true;

@@ -29,6 +29,11 @@ Bude na **https://app.makuderovi.cz/1se/**. Tabulky v databázi mají předponu 
   v telefonu je systémový, appka mu nemůže přidat data ani ho filtrovat podle dne. Proto volba **Vybírat jen videa**
   (u tlačítka Přidat vteřinu i v Nastavení, pamatuje si ji telefon) a při víc vybraných souborech **přehled seřazený
   podle dne natočení** s náhledy, časem a délkou; soubory z dne, ke kterému se přidává, jsou nahoře, označené a vybrané.
+  Volba **Vybírat ze složky po dnech (jako v 1SE)**: telefon se zeptá na složku (Fotoaparát / Camera,
+  `<input webkitdirectory>`, Chrome na Androidu novější verze) a appka ukáže všechna videa ze složky po dnech s datem
+  (z názvu souboru `VID_RRRRMMDD_HHMMSS`, jinak datum souboru), den z kalendáře nahoře; dny a náhledy se kreslí
+  postupně (2000 souborů pod 1 s). Skryté (`.thumbnails`, `.trashed-…`) a jiné soubory se vynechají. Nic se
+  nenahrává – jen vystřižená vteřina.
   V editoru je pod náhledem, kdy bylo video natočené (jiný den než den vteřiny oranžově). Datum natočení se bere
   z videa (`creationTime`), z EXIF fotky, z názvu souboru (`VID_20251220_175440`) nebo z data souboru – jen jako pomoc
   při výběru, nikam se neukládá a v sestřihu je vždy den z kalendáře.

@@ -282,3 +282,5 @@ ul.trash img, ul.trash .nothumb { width: 64px; height: 40px; object-fit: cover; 
 .editor .taken { margin: 6px 2px 0; color: var(--text-2); }
 .editor .taken.warn { color: var(--warn-text); font-weight: 600; }
 .center-row { display: flex; justify-content: center; margin-top: 4px; }
+.center-col { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; width: fit-content; margin: 4px auto 0; }
+.pick-more { margin: 12px 0; }

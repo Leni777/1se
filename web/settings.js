@@ -3,7 +3,7 @@ import { api, errorToast, fmtBytes, fmtDate, h, icon, loadBootstrap, plural, sta
 import { refreshView } from './ui.js';
 import { disablePush, enablePush, pushState } from './push.js';
 import { projectForm, thumbUrl } from './project.js';
-import { onlyVideosToggle } from './add.js';
+import { byDaysToggle, onlyVideosToggle } from './add.js';
 
 export async function viewSettings(_args, { quiet }) {
   if (!quiet) await loadBootstrap();
@@ -15,7 +15,7 @@ export async function viewSettings(_args, { quiet }) {
     await reminderCard(),
     h('section', { class: 'card' }, h('h2', null, 'Přidávání vteřin'),
       h('p', { class: 'small secondary' }, 'Platí v tomto telefonu / prohlížeči. Když vybereš víc souborů najednou, appka je seřadí podle dne natočení.'),
-      onlyVideosToggle()),
+      onlyVideosToggle(), byDaysToggle()),
     projectsCard(),
     storageCard(trash),
     h('section', { class: 'card' }, h('h2', null, 'Účet'),
