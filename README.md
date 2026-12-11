@@ -25,12 +25,19 @@ Bude na **https://app.makuderovi.cz/1se/**. Tabulky v databázi mají předponu 
   z telefonu (nebo natočení, nebo fotka). V editoru je náhled, pás snímků s rámečkem vybrané vteřiny (táhnout prstem,
   posuvník, jemně po 0,1 s), délka 1 / 2 / 3 s, den a popisek. Vybrat jde i víc videí najednou – editor je projde
   jedno po druhém.
+- **Výběr souborů** (Lenka 11. 12. 2026: při přidávání ke staršímu dni nepoznala, co je z kterého dne): výběr
+  v telefonu je systémový, appka mu nemůže přidat data ani ho filtrovat podle dne. Proto volba **Vybírat jen videa**
+  (u tlačítka Přidat vteřinu i v Nastavení, pamatuje si ji telefon) a při víc vybraných souborech **přehled seřazený
+  podle dne natočení** s náhledy, časem a délkou; soubory z dne, ke kterému se přidává, jsou nahoře, označené a vybrané.
+  V editoru je pod náhledem, kdy bylo video natočené (jiný den než den vteřiny oranžově). Datum natočení se bere
+  z videa (`creationTime`), z EXIF fotky, z názvu souboru (`VID_20251220_175440`) nebo z data souboru – jen jako pomoc
+  při výběru, nikam se neukládá a v sestřihu je vždy den z kalendáře.
 - **Den vteřiny = kdy ji přidávám, ne kdy bylo video natočené** (Lenka 8. 12. 2026: občas jeden den zapomene natočit
   a jindy natočí dvě – každé má patřit k jinému dni). Výchozí je dnes; když už dnes dítě vteřinu má, nabídne se poslední
   den, kterému chybí (nejvýš 60 dní zpět; při víc videích najednou se počítají i právě uložená). Nad polem s datem je
   rychlá volba: Dnes („už má“) a poslední tři dny bez vteřiny. Při klepnutí na den v kalendáři nebo při nahrazení je den
-  daný. Kdy bylo video natočené, appka vůbec nečte ani neukazuje – v kalendáři, v přehrávání i v sestřihu je vždy den,
-  ke kterému vteřinu přidám (jako v 1SE).
+  daný. Kdy bylo video natočené, se ukazuje jen při výběru (viz níž) – v kalendáři, v přehrávání i v sestřihu je vždy
+  den, ke kterému vteřinu přidám (jako v 1SE).
 - **Stříhání běží v telefonu** (WebCodecs, knihovna Mediabunny): vybraný úsek se převede na MP4 (H.264 + AAC, delší
   strana max 1920 px, 30 snímků/s, otočení telefonu „zapečené“ do obrazu) a na server jde jen ta vteřina (obvykle
   0,2–2 MB) s náhledem. Celé původní video se nikam nenahrává.

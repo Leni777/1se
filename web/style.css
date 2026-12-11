@@ -264,3 +264,21 @@ ul.trash img, ul.trash .nothumb { width: 64px; height: 40px; object-fit: cover; 
 .swatches { display: flex; gap: 10px; flex-wrap: wrap; }
 .swatch { width: 36px; height: 36px; border-radius: 50%; border: 3px solid transparent; cursor: pointer; padding: 0; }
 .swatch[aria-checked="true"] { border-color: var(--text); box-shadow: inset 0 0 0 2px var(--surface); }
+
+/* přehled vybraných souborů (seřazené podle dne natočení) */
+.chooser .pick-day { margin-top: 14px; }
+.chooser .pick-day h3 { display: flex; align-items: center; gap: 8px; font-size: 0.95rem; margin: 0 0 6px; }
+.chooser .pick-day.target { background: var(--accent-wash); border-radius: 12px; padding: 8px; margin-left: -8px; margin-right: -8px; }
+.pick-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 6px; }
+.pick-tile { position: relative; aspect-ratio: 1; padding: 0; border: 3px solid transparent; border-radius: 12px; overflow: hidden; background: #000; cursor: pointer; }
+.pick-tile[aria-pressed="true"] { border-color: var(--accent); }
+.pick-thumb { position: absolute; inset: 0; display: grid; place-items: center; color: #fff8; }
+.pick-thumb canvas { width: 100%; height: 100%; object-fit: cover; display: block; }
+.pick-tile[aria-pressed="false"] .pick-thumb { opacity: 0.75; }
+.pick-check { position: absolute; top: 5px; right: 5px; width: 24px; height: 24px; border-radius: 50%; border: 2px solid #fff; background: #0004; display: grid; place-items: center; color: transparent; }
+.pick-check .ic { width: 15px; height: 15px; }
+.pick-tile[aria-pressed="true"] .pick-check { background: var(--accent); border-color: var(--accent); color: #fff; }
+.pick-meta { position: absolute; left: 0; right: 0; bottom: 0; display: flex; justify-content: space-between; gap: 4px; padding: 14px 6px 4px; font-size: 0.75rem; font-weight: 600; color: #fff; background: linear-gradient(transparent, #0009); }
+.editor .taken { margin: 6px 2px 0; color: var(--text-2); }
+.editor .taken.warn { color: var(--warn-text); font-weight: 600; }
+.center-row { display: flex; justify-content: center; margin-top: 4px; }

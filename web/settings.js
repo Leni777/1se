@@ -1,8 +1,9 @@
-// Nastavení: připomínka (Web Push), projekty a jejich pořadí, místo na serveru a v telefonu, koš, odhlášení.
+// Nastavení: připomínka (Web Push), přidávání (jen videa), projekty a jejich pořadí, místo na serveru a v telefonu, koš, odhlášení.
 import { api, errorToast, fmtBytes, fmtDate, h, icon, loadBootstrap, plural, state, toast } from './lib.js';
 import { refreshView } from './ui.js';
 import { disablePush, enablePush, pushState } from './push.js';
 import { projectForm, thumbUrl } from './project.js';
+import { onlyVideosToggle } from './add.js';
 
 export async function viewSettings(_args, { quiet }) {
   if (!quiet) await loadBootstrap();
@@ -12,6 +13,9 @@ export async function viewSettings(_args, { quiet }) {
       h('a', { class: 'iconbtn small', href: '#/', 'aria-label': 'Zpět' }, icon('back')),
       h('div', { class: 'titles' }, h('h1', null, 'Nastavení'))),
     await reminderCard(),
+    h('section', { class: 'card' }, h('h2', null, 'Přidávání vteřin'),
+      h('p', { class: 'small secondary' }, 'Platí v tomto telefonu / prohlížeči. Když vybereš víc souborů najednou, appka je seřadí podle dne natočení.'),
+      onlyVideosToggle()),
     projectsCard(),
     storageCard(trash),
     h('section', { class: 'card' }, h('h2', null, 'Účet'),

@@ -67,8 +67,8 @@ function fitSize(w, h, max) {
 const isImage = (file) => /^image\//.test(file.type) || /\.(jpe?g|png|webp|heic|gif)$/i.test(file.name || '');
 
 /**
- * Co je ve vybraném souboru: délka, rozměr, zvuk. Kdy bylo video natočené, se nečte – vteřina patří ke dni,
- * ke kterému ji Lenka přidá (jako v 1SE). Fotka = vteřina ze statického obrázku.
+ * Co je ve vybraném souboru: délka, rozměr, zvuk. Fotka = vteřina ze statického obrázku.
+ * (Kdy bylo natočené, viz takenAt – jen pomoc při výběru, den vteřiny je den, ke kterému ji Lenka přidá, jako v 1SE.)
  */
 export async function probe(file) {
   if (isImage(file)) {
@@ -86,6 +86,112 @@ export async function probe(file) {
     const [width, height, duration, start, at] = await Promise.all([vt.getDisplayWidth(), vt.getDisplayHeight(), input.computeDuration(),
       input.getFirstTimestamp(), input.getPrimaryAudioTrack().catch(() => null)]);
     return { kind: 'video', duration: Math.max(0, duration - Math.max(0, start)), start: Math.max(0, start), width, height, hasAudio: !!at };
+  } finally {
+    input.dispose();
+  }
+}
+
+// ---------- kdy byl soubor natočený (jen jako pomoc při výběru – den vteřiny je den, ke kterému ji Lenka přidá) ----------
+const plausible = (d) => d instanceof Date && !Number.isNaN(+d) && d.getFullYear() >= 2001 && +d <= Date.now() + 86400000;
+
+/** „2025:12:20 17:54:40“ (EXIF, místní čas) → Date */
+function exifTime(s) {
+  const m = /^(\d{4}):(\d{2}):(\d{2})[ T](\d{2}):(\d{2}):(\d{2})/.exec(s || '');
+  return m ? new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]) : null;
+}
+
+/** Datum pořízení fotky z EXIF (JPEG: DateTimeOriginal, jinak DateTime). */
+export function exifDate(buf) {
+  const v = new DataView(buf);
+  if (v.byteLength < 4 || v.getUint16(0) !== 0xffd8) return null;
+  let p = 2;
+  while (p + 4 <= v.byteLength) {
+    const marker = v.getUint16(p);
+    const len = v.getUint16(p + 2);
+    if (marker === 0xffe1 && p + 10 <= v.byteLength && v.getUint32(p + 4) === 0x45786966) {  // „Exif“
+      const t = p + 10;  // začátek TIFF
+      const le = v.getUint16(t) === 0x4949;
+      const u16 = (o) => v.getUint16(t + o, le);
+      const u32 = (o) => v.getUint32(t + o, le);
+      const ascii = (o, n) => { let s = ''; for (let i = 0; i < n - 1 && t + o + i < v.byteLength; i++) s += String.fromCharCode(v.getUint8(t + o + i)); return s; };
+      const tags = (ifd) => {
+        const out = {};
+        if (t + ifd + 2 > v.byteLength) return out;
+        const n = u16(ifd);
+        for (let i = 0; i < n; i++) {
+          const e = ifd + 2 + i * 12;
+          if (t + e + 12 > v.byteLength) break;
+          const tag = u16(e), count = u32(e + 4);
+          out[tag] = tag === 0x8769 ? u32(e + 8) : u16(e + 2) === 2 && count > 4 ? ascii(u32(e + 8), count) : null;
+        }
+        return out;
+      };
+      try {
+        const ifd0 = tags(u32(4));
+        const sub = ifd0[0x8769] ? tags(ifd0[0x8769]) : {};
+        return exifTime(sub[0x9003]) || exifTime(sub[0x9004]) || exifTime(ifd0[0x0132]);
+      } catch { return null; }
+    }
+    if ((marker & 0xff00) !== 0xff00 || marker === 0xffda) break;  // obraz začal, EXIF nebude
+    p += 2 + len;
+  }
+  return null;
+}
+
+/** Datum z názvu souboru z telefonu: VID_20251220_175440.mp4, IMG_20250524_161536, PXL_…, VID-20251220-WA0001 (jen den). */
+export function nameDate(name) {
+  const m = /(?:^|\D)(20\d{2})(\d{2})(\d{2})[_-](\d{2})(\d{2})(\d{2})/.exec(name || '');
+  if (m) return new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]);
+  const w = /(?:^|\D)(20\d{2})(\d{2})(\d{2})-WA\d/.exec(name || '');
+  return w ? new Date(+w[1], +w[2] - 1, +w[3], 12) : null;
+}
+
+/** Kdy byl soubor natočený / vyfocený: z videa, z EXIF fotky, z názvu souboru, nakonec datum souboru. { date, time } | null */
+export async function takenAt(file) {
+  let d = null, time = true;
+  if (isImage(file)) {
+    d = exifDate(await file.slice(0, 256 * 1024).arrayBuffer().catch(() => new ArrayBuffer(0)));
+  } else {
+    const input = openInput(file);
+    try {
+      const tags = await input.getMetadataTags();
+      d = tags.creationTime || tags.date || null;
+    } catch { /* bez metadat */ } finally { input.dispose(); }
+  }
+  if (!plausible(d)) {
+    d = nameDate(file.name);
+    if (d && /-WA\d/.test(file.name)) time = false;
+  }
+  if (!plausible(d) && file.lastModified) d = new Date(file.lastModified);
+  return plausible(d) ? { date: d, time } : null;
+}
+
+/** Malý náhled souboru pro přehled vybraných (canvas) a délka videa. */
+export async function thumbnail(file, side = 200) {
+  if (isImage(file)) {
+    const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
+    const [w, h] = fitSize(bmp.width, bmp.height, side);
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    c.getContext('2d').drawImage(bmp, 0, 0, w, h);
+    bmp.close();
+    return { canvas: c, duration: 0 };
+  }
+  const input = openInput(file);
+  try {
+    const vt = await input.getPrimaryVideoTrack();
+    if (!vt || !(await vt.canDecode())) return { canvas: null, duration: 0 };
+    const [dw, dh, duration, first] = await Promise.all([vt.getDisplayWidth(), vt.getDisplayHeight(), input.computeDuration(), input.getFirstTimestamp()]);
+    const [w, h] = fitSize(dw, dh, side);
+    const sink = new MB.CanvasSink(vt, { width: w, height: h, fit: 'fill' });
+    const wc = await sink.getCanvas(first + Math.min(0.5, (duration - first) / 2));
+    let canvas = null;
+    if (wc) {
+      canvas = document.createElement('canvas');
+      canvas.width = w; canvas.height = h;
+      canvas.getContext('2d').drawImage(wc.canvas, 0, 0);
+    }
+    return { canvas, duration: Math.max(0, duration - Math.max(0, first)) };
   } finally {
     input.dispose();
   }
