@@ -4,7 +4,7 @@
 // Snímky obrazovky se ukládají do tools/browser/shots/ (nejsou v gitu).
 import { chromium } from 'playwright';
 import { execFileSync } from 'child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs';
 
 const base = process.argv[2] || 'http://localhost:8801';
 const SHOTS = new URL('./shots/', import.meta.url).pathname;
@@ -216,7 +216,8 @@ await step('prázdný den v kalendáři → přehled vybraných podle dne natoč
 
 await step('výběr ze složky po dnech (jako v 1SE): den z kalendáře nahoře, skryté a jiné soubory vynechané', async () => {
   // složka jako Fotoaparát v telefonu: datum v názvu souboru
-  const dir = mkdtempSync('/tmp/1se-camera-') + '/Camera';
+  const tmp = mkdtempSync('/tmp/1se-camera-');
+  const dir = tmp + '/Camera';
   mkdirSync(dir + '/.thumbnails', { recursive: true });
   copyFileSync(FIX + 'portrait.mp4', dir + '/VID_20261112_101500.mp4');
   copyFileSync(FIX + 'landscape.webm', dir + '/VID_20261112_183000.webm');
@@ -245,6 +246,7 @@ await step('výběr ze složky po dnech (jako v 1SE): den z kalendáře nahoře,
   await p.click('dialog button:has-text("Zrušit")');
   await sheetClosed(p);
   await p.uncheck('label.toggle:has-text("po dnech") input');
+  rmSync(tmp, { recursive: true, force: true });
 });
 
 await step('nahrazení vteřiny jiným videem', async () => {
@@ -472,7 +474,8 @@ await step('telefon: přehled vybraných souborů, jen videa', async () => {
 });
 
 await step('telefon: velká složka (2000 souborů) – dny se dokreslují při posouvání', async () => {
-  const dir = mkdtempSync('/tmp/1se-camera-big-') + '/Camera';
+  const tmp = mkdtempSync('/tmp/1se-camera-big-');
+  const dir = tmp + '/Camera';
   mkdirSync(dir, { recursive: true });
   const v = readFileSync(FIX + 'portrait.mp4');
   for (let i = 0; i < 2000; i++) {  // 2 videa denně, 1000 dní dozadu
@@ -496,6 +499,7 @@ await step('telefon: velká složka (2000 souborů) – dny se dokreslují při 
   await m.click('dialog button:has-text("Zrušit")');
   await sheetClosed(m);
   await m.uncheck('label.toggle:has-text("po dnech") input');
+  rmSync(tmp, { recursive: true, force: true });
 });
 
 await step('telefon: sestřih', async () => {
